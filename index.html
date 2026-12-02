@@ -705,11 +705,12 @@
         badge.innerHTML = `<i class="fa-solid fa-gem"></i> VIP Extra`;
         adminBtn.classList.add('hidden');
         logoutBtn.classList.remove('hidden');
-      } else if (userRole === 'vip') {
-        badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-5badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1.5";
-      badge.innerHTML = `<i class="fa-solid fa-crown"></i> VIP Actif`;
-      adminBtn.classList.add('hidden');
-      logoutBtn.classList.remove('hidden');
+        } else if (userRole === 'vip') {
+        badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1.5";
+        badge.innerHTML = `<i class="fa-solid fa-crown"></i> VIP Actif`;
+        adminBtn.classList.add('hidden');
+        logoutBtn.classList.remove('hidden');
+
     } else {
       badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 flex items-center gap-1.5";
       badge.innerHTML = `<i class="fa-solid fa-user"></i> Mode Normal`;
