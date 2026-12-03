@@ -1,0 +1,1919 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Annuaire Scolaire — Collège Louis Lumière (VIP System)</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 50: '#f0f9ff', 100: '#e0f2fe', 500: '#0ea5e9', 600: '#0284c7', 700: '#0369a1' },
+            vip: { 500: '#f59e0b', 600: '#d97706', 700: '#b45309' },
+            extra: { 500: '#8b5cf6', 600: '#7c3aed', 700: '#6d28d9' }
+          }
+        }
+      }
+    }
+  </script>
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
+
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #020617; color: #f8fafc; }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .vip-blur { filter: blur(5px); user-select: none; pointer-events: none; }
+    .vip-promo { background: linear-gradient(115deg, rgba(245,158,11,.13), rgba(124,58,237,.12)); border: 1px solid rgba(245,158,11,.28); }
+    .vip-benefit { display: inline-flex; align-items: center; gap: .4rem; border: 1px solid rgba(245,158,11,.22); background: rgba(15,23,42,.55); border-radius: 999px; padding: .4rem .65rem; font-size: .7rem; color: #e2e8f0; }
+    .profile-card { min-width: 0; }
+    .compact-mode .profile-card { padding: .8rem !important; }
+    .compact-mode .profile-card .profile-details { display: none; }
+    /* Vue liste VIP corrigée : la fiche conserve une vraie largeur et les actions ne l’écrasent plus. */
+    #cards-grid.list-view { display: flex !important; flex-direction: column; align-items: stretch; gap: .75rem !important; }
+    #cards-grid.list-view > .profile-card {
+      box-sizing: border-box; width: 100%; min-width: 0;
+      display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(250px, 360px);
+      grid-template-rows: auto auto; align-items: center; column-gap: 1.25rem; row-gap: .75rem;
+      padding: 1rem 1.2rem !important;
+    }
+    #cards-grid.list-view > .profile-card > div:first-child { grid-column: 1; grid-row: 1; width: 100%; min-width: 0; }
+    #cards-grid.list-view > .profile-card > div:first-child > div:first-child { margin-bottom: .55rem !important; }
+    #cards-grid.list-view > .profile-card > .mt-4 {
+      grid-column: 2; grid-row: 1; align-self: center; justify-self: stretch;
+      display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem;
+      width: 100%; max-width: 360px; min-width: 0;
+      margin-top: 0 !important; padding-top: 0 !important; border-top: 0 !important;
+    }
+    #cards-grid.list-view > .profile-card > .mt-4 button { flex: 1 1 auto; min-width: 0; white-space: normal; }
+    #cards-grid.list-view > .profile-card > button.mt-2 {
+      grid-column: 1 / -1; grid-row: 2; justify-self: stretch; width: 100%; min-width: 0;
+      margin-top: 0 !important; white-space: normal;
+    }
+    #cards-grid.list-view > .profile-card .profile-details { overflow-wrap: anywhere; }
+    #cards-grid.list-view > :not(.profile-card) { box-sizing: border-box; width: 100%; }
+    @media (max-width: 640px) {
+      #cards-grid.list-view > .profile-card { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; row-gap: .75rem; }
+      #cards-grid.list-view > .profile-card > div:first-child { grid-column: 1; grid-row: 1; }
+      #cards-grid.list-view > .profile-card > .mt-4 { grid-column: 1; grid-row: 2; justify-self: stretch; max-width: none; justify-content: stretch; }
+      #cards-grid.list-view > .profile-card > button.mt-2 { grid-column: 1; grid-row: 3; }
+    }
+    body[data-vip-theme="violet"] { --theme-accent: #a78bfa; }
+    body[data-vip-theme="emerald"] { --theme-accent: #34d399; }
+    body[data-vip-theme="blue"] { --theme-accent: #38bdf8; }
+    .focus-ring:focus-visible { outline: 2px solid var(--theme-accent, #38bdf8); outline-offset: 3px; }
+    .app-shell { position: relative; isolation: isolate; }
+    .app-shell::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(circle at 15% 5%, rgba(14,165,233,.11), transparent 32%), radial-gradient(circle at 92% 12%, rgba(139,92,246,.12), transparent 30%); }
+    .premium-card { background: linear-gradient(165deg, rgba(30,41,59,.96), rgba(2,6,23,.98)); border: 1px solid rgba(255,255,255,.10); box-shadow: 0 20px 70px rgba(0,0,0,.24); }
+    .offer-card { position: relative; border: 1px solid rgba(148,163,184,.22); background: linear-gradient(160deg, rgba(15,23,42,.98), rgba(2,6,23,.98)); transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+    .offer-card:hover { transform: translateY(-4px); border-color: rgba(245,158,11,.52); box-shadow: 0 16px 44px rgba(0,0,0,.28); }
+    .offer-card.popular { border: 1px solid rgba(245,158,11,.72); box-shadow: 0 0 0 1px rgba(245,158,11,.16), 0 18px 50px rgba(245,158,11,.08); }
+    .offer-gradient { background: linear-gradient(115deg, #f59e0b, #facc15 50%, #fb923c); }
+    .mini-label { display:inline-flex; align-items:center; gap:.35rem; border:1px solid rgba(255,255,255,.1); background:rgba(15,23,42,.65); border-radius:999px; padding:.35rem .6rem; font-size:.67rem; color:#cbd5e1; }
+    .admin-request-card { border:1px solid rgba(148,163,184,.15); background:rgba(2,6,23,.6); border-radius:1rem; padding:1rem; }
+    /* Cartes verrouillées : contenu flou + voile violet premium */
+    .profile-card-locked {
+      position: relative !important;
+      overflow: hidden !important;
+      isolation: isolate;
+      border-color: rgba(167, 139, 250, .58) !important;
+      box-shadow: 0 0 0 1px rgba(124, 58, 237, .12), 0 12px 36px rgba(91, 33, 182, .12);
+    }
+    .profile-card-locked > :not(.profile-lock-overlay) {
+      filter: blur(6px) saturate(.82) brightness(.72);
+      pointer-events: none !important;
+      user-select: none !important;
+    }
+    .profile-lock-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+      background: linear-gradient(135deg, rgba(46, 16, 101, .54), rgba(91, 33, 182, .43) 48%, rgba(30, 27, 75, .62));
+      -webkit-backdrop-filter: blur(7px) saturate(1.2);
+      backdrop-filter: blur(7px) saturate(1.2);
+      border: 1px solid rgba(196, 181, 253, .34);
+      box-shadow: inset 0 0 42px rgba(139, 92, 246, .16);
+      text-align: center;
+    }
+    .profile-lock-overlay > div {
+      padding: 1rem 1.15rem;
+      border: 1px solid rgba(196, 181, 253, .24);
+      border-radius: 1rem;
+      background: rgba(30, 16, 60, .52);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, .24), 0 0 30px rgba(139, 92, 246, .12);
+      -webkit-backdrop-filter: blur(4px);
+      backdrop-filter: blur(4px);
+    }
+    .profile-parent-link { display: inline-flex; max-width: 100%; align-items: center; gap: .4rem; text-align: left; border-radius: .4rem; padding: .15rem .25rem; color: #cbd5e1; }
+    .profile-parent-link:hover { color: #f8fafc; background: rgba(139, 92, 246, .15); }
+    .profile-parent-link span.parent-link-name { overflow-wrap: anywhere; }
+    .parent-profile-content { position: relative; }
+    .parent-profile-content.locked > .parent-profile-details {
+      filter: blur(6px) saturate(.82) brightness(.72);
+      user-select: none;
+      pointer-events: none;
+    }
+    .parent-profile-lock {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      background: linear-gradient(135deg, rgba(46, 16, 101, .56), rgba(109, 40, 217, .43), rgba(30, 27, 75, .64));
+      -webkit-backdrop-filter: blur(7px) saturate(1.2);
+      backdrop-filter: blur(7px) saturate(1.2);
+      border: 1px solid rgba(196, 181, 253, .34);
+      border-radius: 1.25rem;
+      box-shadow: inset 0 0 38px rgba(139, 92, 246, .16);
+      text-align: center;
+    }
+    .profile-lock-overlay .bg-amber-400\/15 { box-shadow: 0 0 18px rgba(139, 92, 246, .16); }
+    @media (prefers-reduced-motion: reduce) { .offer-card { transition:none; } .offer-card:hover { transform:none; } }
+  </style>
+</head>
+<body class="min-h-screen selection:bg-brand-500 selection:text-white pb-16">
+
+  <div class="app-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+
+    <!-- Top Bar Navigation -->
+    <div class="flex justify-between items-center mb-6 p-4 rounded-2xl glass-panel shadow-lg">
+      <div class="flex items-center gap-3">
+        <div id="user-badge-status" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 flex items-center gap-1.5">
+          <i class="fa-solid fa-user"></i> Mode Normal
+        </div>
+        <button id="logout-btn" onclick="deconnecter()" class="hidden text-xs text-red-400 hover:text-red-300 underline font-medium">Déconnexion</button>
+        <span class="text-xs text-slate-400 hidden sm:inline">Collège Louis Lumière</span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="openVipModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 shadow-lg shadow-amber-500/20 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-crown"></i> Espace VIP / Extra
+        </button>
+        <button id="admin-panel-btn" onclick="openAdminModal()" class="hidden px-3.5 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white shadow-lg shadow-purple-500/20 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-shield-halved"></i> Admin Extra
+        </button>
+      </div>
+    </div>
+
+    <!-- Header -->
+    <header class="mb-8 text-center relative">
+      <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-200 to-brand-400 bg-clip-text text-transparent mb-3">
+        Annuaire Scolaire
+      </h1>
+      <p class="text-slate-400 text-sm sm:text-base max-w-xl mx-auto">
+        Élèves, enseignants et personnel. Les fiches des parents s’ouvrent depuis les relations autorisées.
+      </p>
+
+      <!-- Stats -->
+      <div class="mt-6 inline-flex flex-wrap items-center justify-center gap-4 sm:gap-6 px-6 py-2.5 rounded-2xl glass-panel text-xs text-slate-300">
+        <div class="flex items-center gap-2"><i class="fa-solid fa-user-graduate text-brand-400"></i><span>Élèves : <strong id="stat-students" class="text-white font-bold">0</strong></span></div>
+        <div class="h-3 w-px bg-slate-800 hidden sm:block"></div>
+        <div class="flex items-center gap-2"><i class="fa-solid fa-chalkboard-user text-indigo-400"></i><span>Profs : <strong id="stat-teachers" class="text-white font-bold">0</strong></span></div>
+        <div class="h-3 w-px bg-slate-800 hidden sm:block"></div>
+        <div class="flex items-center gap-2"><i class="fa-solid fa-user-gear text-amber-400"></i><span>Personnel : <strong id="stat-staff" class="text-white font-bold">0</strong></span></div>
+
+      </div>
+    </header>
+
+    <!-- Bannière VIP : bénéfices et tarifs clairs -->
+    <section id="vip-promo-banner" class="vip-promo premium-card rounded-3xl p-5 sm:p-7 mb-7 shadow-2xl">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div class="flex-1">
+          <div class="flex items-center gap-2 mb-3"><span class="px-3 py-1 rounded-full bg-amber-400/15 text-amber-200 text-[10px] font-extrabold uppercase tracking-widest"><i class="fa-solid fa-crown mr-1"></i> Pass VIP</span><span class="mini-label">Options bonus</span></div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Un annuaire plus pratique, à ton rythme.</h2>
+          <p class="text-sm text-slate-300 mt-2 max-w-3xl">Passe en VIP pour supprimer les promotions intégrées et garder tes profils préférés dans une liste personnelle. VIP Extra ajoute l’accès aux profils que l’administration réserve à ce grade.</p>
+          <div class="flex flex-wrap gap-2 mt-4">
+            <span class="vip-benefit"><i class="fa-solid fa-ban text-amber-300"></i> Sans promotions intégrées</span>
+            <span class="vip-benefit"><i class="fa-solid fa-star text-amber-300"></i> Favoris privés</span>
+            <span class="vip-benefit"><i class="fa-solid fa-cloud text-amber-300"></i> Codes synchronisés avec Firebase</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-3">Prix proposés : Gratuit 0 € · VIP 2 € · VIP Extra 7 €. Les demandes payantes sont examinées manuellement : aucun prélèvement n’est effectué sur ce site.</p>
+        </div>
+        <button type="button" onclick="openVipModal()" class="shrink-0 px-6 py-3.5 rounded-2xl offer-gradient hover:brightness-110 text-slate-950 text-sm font-extrabold shadow-xl transition"><i class="fa-solid fa-crown mr-2"></i>Découvrir les offres</button>
+      </div>
+    </section>
+
+    <!-- Bar de recherche & Filtres -->
+    <div class="mb-8 p-4 rounded-2xl glass-panel shadow-2xl space-y-4">
+      <div class="relative w-full">
+        <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
+          <i class="fa-solid fa-magnifying-glass"></i>
+        </div>
+        <input type="text" id="search-input" placeholder="Rechercher par nom, prénom, classe..." class="w-full pl-11 pr-10 py-3 bg-slate-900 border border-slate-800 rounded-xl focus:ring-2 focus:ring-brand-500 outline-none text-white placeholder-slate-500 text-sm">
+        <button id="clear-search" class="hidden absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-500 hover:text-white"><i class="fa-solid fa-circle-xmark"></i></button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-800/60">
+        <select id="filter-role" class="px-3 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-300 outline-none cursor-pointer">
+          <option value="ALL">Tous les rôles</option>
+          <option value="Élève">Élèves</option>
+          <option value="Enseignant">Enseignants / Profs</option>
+          <option value="Personnel">Personnel</option>
+        </select>
+        <select id="filter-class" class="px-3 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-300 outline-none cursor-pointer">
+          <option value="ALL">Toutes les classes</option>
+        </select>
+        <select id="sort-order" class="px-3 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-300 outline-none cursor-pointer">
+          <option value="AZ">Nom (A ➔ Z)</option>
+          <option value="ZA">Nom (Z ➔ A)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Espace VIP : uniquement les favoris -->
+    <section id="vip-tools-section" class="hidden glass-panel rounded-2xl p-4 sm:p-5 mb-6 premium-card">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-white"><i class="fa-solid fa-sliders text-sky-300 mr-2"></i>Outils VIP de l’annuaire</h2>
+          <p class="text-[11px] text-slate-400 mt-1">Accède à tes favoris ou passe à la vue liste pour parcourir les profils autrement.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="show-favorites-btn" type="button" onclick="basculerFavoris()" class="px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-100 text-xs font-semibold hover:bg-amber-500/20 transition"><i class="fa-solid fa-star mr-1 text-amber-300"></i><span id="favorites-button-label">Afficher mes favoris</span> <span id="favorites-count" class="ml-1 text-amber-200">0</span></button>
+          <button id="toggle-list-view-btn" type="button" onclick="basculerVueListe()" aria-pressed="false" class="px-4 py-2.5 rounded-xl bg-sky-500/10 border border-sky-500/25 text-sky-100 text-xs font-semibold hover:bg-sky-500/20 transition"><i class="fa-solid fa-list mr-1"></i>Vue liste</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Drop de secours -->
+    <div id="drop-zone" class="hidden mb-8 p-6 rounded-2xl border-2 border-dashed border-slate-800 bg-slate-900/40 text-center cursor-pointer">
+      <i class="fa-solid fa-file-arrow-up text-3xl text-brand-400 mb-2"></i>
+      <p class="text-sm text-slate-300 font-medium">Glissez-déposez le fichier <code class="text-brand-400">data.json</code> ici</p>
+      <input type="file" id="file-input" accept=".json" class="hidden">
+    </div>
+
+    <!-- Grille des Cartes -->
+    <div id="cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+
+    <!-- Pagination -->
+    <div id="pagination-container" class="mt-8 flex justify-center items-center gap-3"></div>
+
+    <div id="empty-state" class="hidden py-16 text-center">
+      <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-600"><i class="fa-solid fa-user-slash text-2xl"></i></div>
+      <h3 class="text-base font-semibold text-slate-300">Aucun résultat trouvé</h3>
+    </div>
+
+  </div>
+
+  <!-- MODALE : offres gratuites et VIP -->
+  <div id="vip-modal" class="fixed inset-0 bg-slate-950/90 z-50 hidden items-start justify-center p-4 overflow-y-auto">
+    <div class="premium-card border border-amber-500/20 rounded-3xl max-w-6xl w-full p-5 sm:p-7 shadow-2xl relative my-6">
+      <button onclick="closeVipModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white p-2" aria-label="Fermer les offres"><i class="fa-solid fa-xmark text-lg"></i></button>
+      <div class="text-center mb-7 pt-2">
+        <div class="w-14 h-14 mx-auto mb-3 rounded-2xl offer-gradient text-slate-950 flex items-center justify-center text-2xl shadow-lg"><i class="fa-solid fa-crown"></i></div>
+        <p class="text-[10px] font-extrabold tracking-[.25em] uppercase text-amber-300">Choisis ton accès</p>
+        <h3 class="text-2xl sm:text-3xl font-extrabold text-white mt-2">Fais évoluer ton annuaire</h3>
+        <p class="text-sm text-slate-400 mt-2 max-w-2xl mx-auto">Les offres payantes envoient une demande à l’administration. Aucun paiement ni prélèvement n’est effectué automatiquement.</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+        <article class="offer-card rounded-2xl p-5 flex flex-col">
+          <span class="mini-label self-start">Accès essentiel</span>
+          <h4 class="text-lg font-extrabold text-white mt-4">Normal</h4>
+          <div class="mt-3 flex items-baseline gap-1"><span class="text-4xl font-black text-white">0 €</span><span class="text-xs text-slate-500">gratuit</span></div>
+          <p class="text-xs text-slate-400 mt-2">Pour utiliser les fonctions essentielles de l’annuaire.</p>
+          <ul class="mt-5 space-y-3 text-xs text-slate-300 flex-1"><li><i class="fa-solid fa-check text-emerald-400 mr-2"></i>Recherche et filtres de base</li><li><i class="fa-solid fa-check text-emerald-400 mr-2"></i>Consultation des profils autorisés</li><li><i class="fa-solid fa-minus text-slate-500 mr-2"></i>Favoris réservés au VIP et VIP Extra</li><li><i class="fa-solid fa-minus text-slate-500 mr-2"></i>Bannières de présentation VIP</li></ul>
+          <button type="button" onclick="choisirOffreGratuite()" class="mt-6 w-full px-4 py-3 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">Choisir Gratuit</button>
+        </article>
+        <article class="offer-card popular rounded-2xl p-5 flex flex-col md:-translate-y-2">
+          <div class="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap offer-gradient text-slate-950 px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shadow-lg"><i class="fa-solid fa-fire mr-1"></i> Le plus populaire</div>
+          <span class="mini-label self-start mt-2 border-amber-400/30 text-amber-200">Pour le quotidien</span>
+          <h4 class="text-lg font-extrabold text-amber-100 mt-4"><i class="fa-solid fa-crown mr-2 text-amber-300"></i>VIP</h4>
+          <div class="mt-3 flex items-baseline gap-1"><span class="text-4xl font-black text-white">2 €</span><span class="text-xs text-slate-500">prix proposé</span></div>
+          <p class="text-xs text-slate-400 mt-2">Garde tes profils préférés dans une liste personnelle et utilise l’annuaire sans promotions intégrées.</p>
+          <ul class="mt-5 space-y-3 text-xs text-slate-200 flex-1"><li><i class="fa-solid fa-check text-amber-300 mr-2"></i>Sans bannières promotionnelles intégrées</li><li><i class="fa-solid fa-check text-amber-300 mr-2"></i>Favoris personnels et filtre « Mes favoris »</li><li><i class="fa-solid fa-check text-amber-300 mr-2"></i>Demande de retrait de profil examinée par l’administration</li></ul>
+          <button type="button" onclick="demanderOffre('vip', 2)" class="mt-6 w-full px-4 py-3 rounded-xl offer-gradient hover:brightness-110 text-slate-950 text-xs font-extrabold shadow-lg"><i class="fa-solid fa-paper-plane mr-2"></i>Demander VIP — 2 €</button>
+        </article>
+        <article class="offer-card rounded-2xl p-5 flex flex-col border-violet-400/30">
+          <span class="mini-label self-start border-violet-400/30 text-violet-200">Personnalisation avancée</span>
+          <h4 class="text-lg font-extrabold text-violet-100 mt-4"><i class="fa-solid fa-gem mr-2 text-violet-300"></i>VIP Extra</h4>
+          <div class="mt-3 flex items-baseline gap-1"><span class="text-4xl font-black text-white">7 €</span><span class="text-xs text-slate-500">prix proposé</span></div>
+          <p class="text-xs text-slate-400 mt-2">Tous les avantages VIP, avec un niveau d’accès supplémentaire défini par l’administration.</p>
+          <ul class="mt-5 space-y-3 text-xs text-slate-200 flex-1"><li><i class="fa-solid fa-check text-violet-300 mr-2"></i>Tous les avantages VIP</li><li><i class="fa-solid fa-check text-violet-300 mr-2"></i>Accès aux profils réservés au grade VIP Extra</li><li><i class="fa-solid fa-check text-violet-300 mr-2"></i>Badge de grade VIP Extra</li><li><i class="fa-solid fa-check text-violet-300 mr-2"></i>Profils autorisés au grade VIP Extra</li></ul>
+          <button type="button" onclick="demanderOffre('vipExtra', 7)" class="mt-6 w-full px-4 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-extrabold shadow-lg"><i class="fa-solid fa-gem mr-2"></i>Demander VIP Extra — 7 €</button>
+        </article>
+      </div>
+      <div class="mt-5 rounded-xl border border-slate-800 bg-slate-950/80 p-3 text-[11px] text-slate-400"><i class="fa-solid fa-circle-info text-sky-300 mr-2"></i>Les tarifs sont des prix proposés, sans périodicité définie. En cliquant sur une offre payante, tu envoies seulement une demande à l’administrateur ; tu devras convenir du reste avec lui.</div>
+      <div class="mt-5 border-t border-slate-800 pt-5">
+        <details class="group"><summary class="cursor-pointer text-xs text-slate-400 hover:text-slate-200 font-semibold"><i class="fa-solid fa-ticket mr-2 text-amber-300"></i>Tu possèdes déjà un code VIP ou Extra ?</summary>
+          <div class="mt-3 flex flex-col sm:flex-row gap-2"><input type="text" id="vip-code-input" placeholder="Saisis ton code d’accès" class="flex-1 px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white outline-none focus:ring-2 focus:ring-amber-500"><button onclick="validerCodeVip()" class="px-5 py-2.5 rounded-xl offer-gradient text-slate-950 font-bold text-xs">Activer le code</button></div>
+          <p class="text-[10px] text-slate-500 mt-2">Les codes partagés doivent être synchronisés dans Firestore par l’administrateur.</p>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE : demande de souscription (aucun paiement automatique) -->
+  <div id="purchase-request-modal" class="fixed inset-0 bg-slate-950/90 z-[65] hidden flex items-center justify-center p-4">
+    <div class="premium-card rounded-3xl max-w-lg w-full p-6 shadow-2xl relative border border-amber-400/25">
+      <button type="button" onclick="fermerDemandeOffre()" class="absolute top-3 right-3 p-2 text-slate-400 hover:text-white" aria-label="Fermer"><i class="fa-solid fa-xmark"></i></button>
+      <div class="w-12 h-12 rounded-2xl offer-gradient flex items-center justify-center text-slate-950 text-xl mb-4"><i class="fa-solid fa-paper-plane"></i></div>
+      <h3 class="text-xl font-extrabold text-white">Envoyer la demande</h3>
+      <p class="text-xs text-slate-400 mt-1">Ta demande arrivera dans le panneau administrateur. Aucun paiement n’est effectué ici.</p>
+      <div class="mt-4 rounded-xl bg-slate-950 border border-slate-800 p-3"><div id="purchase-request-offer" class="text-sm font-bold text-amber-200">VIP — 2 €</div><div class="text-[10px] text-slate-500 mt-1">L’administrateur te recontactera pour la suite.</div></div>
+      <label for="purchase-request-name" class="block text-xs font-semibold text-slate-300 mt-4 mb-1.5">Nom ou pseudonyme *</label>
+      <input id="purchase-request-name" maxlength="100" required placeholder="Ton nom ou pseudonyme" class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white outline-none focus:ring-2 focus:ring-amber-500">
+      <label for="purchase-request-email" class="block text-xs font-semibold text-slate-300 mt-3 mb-1.5">E-mail de contact (facultatif)</label>
+      <input id="purchase-request-email" type="email" maxlength="254" placeholder="contact@example.com" class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white outline-none focus:ring-2 focus:ring-amber-500">
+      <label for="purchase-request-note" class="block text-xs font-semibold text-slate-300 mt-3 mb-1.5">Message facultatif</label>
+      <textarea id="purchase-request-note" rows="3" maxlength="500" placeholder="Une précision pour l’administrateur…" class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+      <div class="flex gap-2 mt-5"><button type="button" onclick="fermerDemandeOffre()" class="flex-1 px-4 py-3 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold">Annuler</button><button type="button" id="submit-purchase-request-btn" onclick="envoyerDemandeOffre()" class="flex-1 px-4 py-3 rounded-xl offer-gradient text-slate-950 text-xs font-extrabold"><i class="fa-solid fa-paper-plane mr-1"></i>Envoyer la demande</button></div>
+      <p id="purchase-request-status" role="status" aria-live="polite" class="text-xs text-slate-400 mt-3"></p>
+    </div>
+  </div>
+
+  <!-- MODALE VIP : DEMANDE DE RETRAIT D'UN PROFIL -->
+  <div id="removal-request-modal" class="fixed inset-0 bg-slate-950/85 z-[60] hidden flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-rose-500/30 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative">
+      <button type="button" onclick="fermerDemandeRetrait()" class="absolute top-4 right-4 text-slate-400 hover:text-white" aria-label="Fermer"><i class="fa-solid fa-xmark text-lg"></i></button>
+      <div class="text-center mb-5">
+        <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-rose-500/15 text-rose-300 flex items-center justify-center text-xl"><i class="fa-solid fa-user-minus"></i></div>
+        <h3 class="text-xl font-bold text-white">Demander le retrait d'un profil</h3>
+        <p class="text-xs text-slate-400 mt-2">Ta demande sera envoyée à l'administration. Le profil ne sera pas masqué automatiquement.</p>
+      </div>
+      <div class="rounded-xl bg-slate-950 border border-slate-800 p-3 mb-4">
+        <p class="text-[10px] uppercase tracking-wider text-slate-500">Profil concerné</p>
+        <p id="removal-profile-label" class="text-sm text-white font-semibold mt-1">Aucun profil sélectionné</p>
+      </div>
+      <label for="removal-request-reason" class="block text-xs text-slate-300 font-semibold mb-2">Explique pourquoi ce profil devrait être retiré (10 caractères minimum)</label>
+      <textarea id="removal-request-reason" maxlength="1000" rows="4" placeholder="Explique la raison de la demande…" class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white outline-none focus:ring-2 focus:ring-rose-500 resize-y"></textarea>
+      <div class="flex flex-wrap justify-end gap-2 mt-4">
+        <button type="button" onclick="fermerDemandeRetrait()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">Annuler</button>
+        <button id="send-removal-request-btn" type="button" onclick="envoyerDemandeRetrait()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"><i class="fa-solid fa-paper-plane mr-1"></i> Envoyer la demande</button>
+      </div>
+      <p id="removal-request-status" role="status" aria-live="polite" class="text-xs text-slate-400 mt-3"></p>
+    </div>
+  </div>
+
+  <!-- MODALE : fiche parent accessible depuis une relation, avec verrou VIP/Extra selon les réglages -->
+  <div id="parent-profile-modal" class="fixed inset-0 bg-slate-950/90 z-[70] hidden items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="parent-profile-modal-title">
+    <div class="premium-card rounded-3xl max-w-xl w-full p-5 sm:p-7 shadow-2xl relative border border-sky-500/20 my-6">
+      <button type="button" onclick="fermerFicheParent()" class="absolute top-3 right-3 p-2 text-slate-400 hover:text-white" aria-label="Fermer la fiche parent"><i class="fa-solid fa-xmark text-lg"></i></button>
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-12 h-12 rounded-2xl bg-sky-500/15 text-sky-200 flex items-center justify-center text-xl"><i class="fa-solid fa-people-roof"></i></div>
+        <div><p class="text-[10px] uppercase font-extrabold tracking-[.2em] text-sky-300">Fiche parent</p><h3 id="parent-profile-modal-title" class="text-xl font-extrabold text-white">Informations du parent</h3></div>
+      </div>
+      <div id="parent-profile-modal-content"></div>
+    </div>
+  </div>
+
+  <!-- PANNEAU ADMIN EXTRA PLEIN ÉCRAN -->
+  <div id="admin-modal" class="fixed inset-0 w-screen h-screen bg-slate-950 z-50 hidden flex flex-col p-6 overflow-hidden">
+    <div class="flex justify-between items-center pb-4 border-b border-slate-800 shrink-0">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center text-lg"><i class="fa-solid fa-shield-halved"></i></div>
+        <div>
+          <h3 class="text-lg font-bold text-white">Panneau VIP Extra (Administration Complète)</h3>
+          <p class="text-xs text-slate-400">Gérez les codes, examinez les demandes VIP et les demandes de retrait, puis configurez la visibilité des profils.</p>
+        </div>
+      </div>
+      <button onclick="closeAdminModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition flex items-center gap-2">
+        <i class="fa-solid fa-xmark"></i> Fermer le panneau
+      </button>
+    </div>
+
+    <!-- Contenu Plein Écran Scrollable -->
+    <div class="flex-1 overflow-y-auto py-6 space-y-6 max-w-7xl mx-auto w-full">
+      
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Gestion Codes -->
+        <div class="glass-panel p-5 rounded-2xl space-y-3">
+          <h4 class="text-xs font-semibold text-purple-400 uppercase tracking-wider">Créer et gérer les codes</h4>
+          <div class="flex gap-2">
+            <input type="text" id="new-code-name" placeholder="Nom du code..." class="flex-1 px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white outline-none">
+            <select id="new-code-type" class="px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white outline-none">
+              <option value="vip">VIP</option>
+              <option value="vipExtra">VIP Extra</option>
+              <option value="extra">Admin Extra</option>
+            </select>
+            <button onclick="creerCodeAdmin()" class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-xl text-xs transition">Ajouter</button>
+          </div>
+          <div class="flex justify-end"><button type="button" onclick="chargerCodesFirebase({initialiserSiVide:false})" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-[11px] font-semibold"><i class="fa-solid fa-rotate mr-1"></i>Synchroniser Firebase</button></div>
+          <div id="codes-list" class="mt-2 space-y-2 max-h-40 overflow-y-auto pr-1"></div>
+          <p class="text-[10px] text-slate-500">Les codes sont stockés sous forme de documents à identifiant haché dans Firestore ; seuls les administrateurs peuvent lister, créer, modifier et supprimer les codes.</p>
+        </div>
+
+        <!-- Demandes VIP Reçues -->
+        <div class="glass-panel p-5 rounded-2xl space-y-3">
+          <h4 class="text-xs font-semibold text-amber-400 uppercase tracking-wider flex items-center justify-between">
+            <span>Demandes VIP en attente</span>
+            <span id="req-count-badge" class="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/20 text-amber-300">0</span>
+          </h4>
+          <div id="admin-requests-list" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+
+      <!-- Demandes des offres VIP (aucun paiement automatisé) -->
+      <div class="glass-panel p-5 rounded-2xl space-y-3">
+        <div class="flex items-center justify-between gap-3"><div><h4 class="text-xs font-semibold text-amber-300 uppercase tracking-wider">Demandes d’offres VIP</h4><p class="text-xs text-slate-500 mt-1">Les visiteurs envoient une demande ; tu gères le paiement et l’attribution du code ensuite.</p></div><span id="purchase-requests-count" class="px-2 py-1 rounded-full text-[10px] bg-amber-500/15 text-amber-200">0 en attente</span></div>
+        <div class="flex justify-end"><button type="button" onclick="renderAdminPurchaseRequests()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"><i class="fa-solid fa-rotate mr-1"></i>Actualiser</button></div>
+        <div id="admin-purchase-requests-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto"><p class="text-xs text-slate-500 italic p-3">Les demandes apparaîtront ici.</p></div>
+      </div>
+
+      <!-- Demandes de retrait envoyées par les VIP -->
+      <div class="glass-panel p-5 rounded-2xl space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h4 class="text-xs font-semibold text-rose-300 uppercase tracking-wider">Demandes de retrait des profils</h4>
+            <p class="text-xs text-slate-500 mt-1">Examine les demandes. Une approbation masque le profil dans l'annuaire, sans effacer le fichier source data.json.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="removal-requests-count" class="px-2 py-1 rounded-full text-[10px] bg-rose-500/15 text-rose-200">0 en attente</span>
+            <button type="button" onclick="renderAdminRemovalRequests()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"><i class="fa-solid fa-rotate mr-1"></i> Actualiser</button>
+          </div>
+        </div>
+        <div id="admin-removal-requests-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto pr-1">
+          <p class="text-xs text-slate-500 italic p-3">Les demandes apparaîtront ici.</p>
+        </div>
+      </div>
+
+      <!-- Signalements de corrections -->
+      <div class="glass-panel p-5 rounded-2xl space-y-3">
+        <div class="flex items-center justify-between gap-3"><div><h4 class="text-xs font-semibold text-sky-300 uppercase tracking-wider">Signalements de corrections</h4><p class="text-xs text-slate-500 mt-1">Les visiteurs peuvent signaler une erreur ; aucune donnée n’est modifiée automatiquement.</p></div><button type="button" onclick="renderAdminCorrectionRequests()" class="px-3 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-semibold"><i class="fa-solid fa-rotate mr-1"></i>Actualiser</button></div>
+        <div id="admin-correction-requests-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3 max-h-[360px] overflow-y-auto"></div>
+      </div>
+
+      <!-- Gestion Visibilité Profils avec barre de recherche dédiée -->
+      <div class="glass-panel p-5 rounded-2xl space-y-4">
+        <div class="rounded-xl border border-sky-500/20 bg-sky-500/5 p-4 space-y-3">
+          <div>
+            <h4 class="text-xs font-semibold text-sky-300 uppercase tracking-wider">Sauvegarde cloud gratuite</h4>
+            <p class="text-xs text-slate-400 mt-1">Connecte le compte administrateur Firebase pour partager les réglages entre les appareils. Le mot de passe n’est pas enregistré par cette page.</p>
+            <p id="cloud-save-status" role="status" aria-live="polite" class="text-xs text-sky-300 mt-2">API à configurer dans le code du fichier.</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="cloud-admin-email" type="email" autocomplete="username" placeholder="E-mail du compte administrateur Firebase" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white outline-none focus:ring-2 focus:ring-sky-500">
+            <input id="cloud-admin-password" type="password" autocomplete="current-password" placeholder="Mot de passe Firebase" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white outline-none focus:ring-2 focus:ring-sky-500">
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="connecterAdminCloud()" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold">Connecter le compte cloud</button>
+            <button type="button" onclick="deconnecterAdminCloud()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold">Déconnecter</button>
+          </div>
+          <p class="text-[11px] text-slate-500">Configure les identifiants de l’application Web Firebase dans FIREBASE_CONFIG. La sécurité des écritures doit être assurée par les règles Firestore, pas par le code HTML.</p>
+        </div>
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          <div>
+            <h4 class="text-xs font-semibold text-purple-400 uppercase tracking-wider">Gestion de la visibilité des profils</h4>
+            <p class="text-xs text-slate-500 mt-0.5">Une fois le cloud configuré, chaque changement est enregistré en ligne et partagé entre les appareils.</p>
+            <p id="visibility-save-status" role="status" aria-live="polite" class="text-xs text-emerald-400 mt-1">Enregistrement automatique activé après connexion de l’administrateur Firebase.</p>
+          </div>
+          <input type="text" id="admin-search-profile" placeholder="Rechercher un profil à administrer..." class="w-full sm:w-72 px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white outline-none">
+        </div>
+        
+        <div id="admin-visibility-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[450px] overflow-y-auto pr-2"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // CONFIGURATION FIREBASE (Web). Remplace ces valeurs depuis les paramètres de ton application Firebase.
+    // apiKey et appId sont des identifiants Web, pas des mots de passe. Ne mets aucune clé privée/serveur ici.
+    const FIREBASE_CONFIG = {
+      apiKey: 'AIzaSyDJfy_xdnA259UY7d4BH_nY5F54WKO02N0',
+      authDomain: 'annuaire-scolaire-d1960.firebaseapp.com',
+      projectId: 'annuaire-scolaire-d1960',
+      storageBucket: 'annuaire-scolaire-d1960.firebasestorage.app',
+      messagingSenderId: '365757198260',
+      appId: '1:365757198260:web:532402b499ecba9c8c0ce1'
+    };
+    // Le compte est saisi dans le panneau cloud. Les règles Firestore restent l'autorité de sécurité.
+
+    const firebaseConfigOk = Boolean(
+      window.firebase &&
+      typeof window.firebase.initializeApp === 'function' &&
+      FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.authDomain && FIREBASE_CONFIG.projectId && FIREBASE_CONFIG.appId &&
+      !/REMPLACER|EXEMPLE/i.test(Object.values(FIREBASE_CONFIG).join(' '))
+    );
+    let firebaseApp = null;
+    let firebaseAuth = null;
+    let firebaseDb = null;
+    if (firebaseConfigOk) {
+      try {
+        firebaseApp = window.firebase.apps.length ? window.firebase.app() : window.firebase.initializeApp(FIREBASE_CONFIG);
+        firebaseAuth = firebaseApp.auth();
+        firebaseDb = firebaseApp.firestore();
+      } catch (erreurFirebase) {
+        console.error('Initialisation Firebase impossible :', erreurFirebase);
+      }
+    }
+
+    let rawData = [];
+
+    // Lecture protégée : une valeur absente ou abîmée ne doit pas arrêter toute l'application.
+    function lireJSONStockage(cle, valeurParDefaut) {
+      try {
+        const valeur = localStorage.getItem(cle);
+        return valeur === null ? valeurParDefaut : JSON.parse(valeur);
+      } catch (erreur) {
+        console.warn(`Impossible de lire ${cle} dans le stockage du navigateur.`, erreur);
+        return valeurParDefaut;
+      }
+    }
+
+    function enregistrerJSONStockage(cle, valeur) {
+      try {
+        localStorage.setItem(cle, JSON.stringify(valeur));
+        // Vérifie que la valeur est effectivement relisible après l'écriture.
+        const relu = localStorage.getItem(cle);
+        return relu !== null && JSON.stringify(JSON.parse(relu)) === JSON.stringify(valeur);
+      } catch (erreur) {
+        console.error(`Impossible d'enregistrer ${cle} dans le stockage du navigateur.`, erreur);
+        return false;
+      }
+    }
+
+    function afficherEtatVisibilite(message, erreur = false) {
+      const statut = document.getElementById('visibility-save-status');
+      if (!statut) return;
+      statut.textContent = message;
+      statut.className = erreur
+        ? 'text-xs text-rose-400 mt-1'
+        : 'text-xs text-emerald-400 mt-1';
+    }
+
+    function lireRoleStocke() {
+      try { return localStorage.getItem('userRole') || 'normal'; }
+      catch (erreur) { return 'normal'; }
+    }
+
+    let userRole = lireRoleStocke();
+    let customCodes = lireJSONStockage('customCodes', { 'VIP2026': 'vip', 'ADMINEXTRA': 'extra' });
+    let hiddenProfiles = lireJSONStockage('hiddenProfiles', {});
+    let vipRequests = lireJSONStockage('vipRequests', []);
+    let removalRequestsLocal = lireJSONStockage('removalRequests', []);
+    let userFavorites = lireJSONStockage('userFavorites', []);
+    let activityNotifications = lireJSONStockage('activityNotifications', []);
+    let correctionRequestsLocal = lireJSONStockage('correctionRequests', []);
+    let showFavoritesOnly = false;
+    let listViewEnabled = lireJSONStockage('vipListViewEnabled', false) === true;
+    let adminCorrectionRequestCache = [];
+    let activeRemovalProfile = null;
+    let adminRemovalRequestCache = [];
+    let adminPurchaseRequestCache = [];
+    let activePurchaseOffer = null;
+    let purchaseRequestsLocal = lireJSONStockage('purchaseRequestsLocal', []);
+
+    // Clé stable par profil, même si le nom contient une apostrophe ou des caractères spéciaux.
+    // Si data.json fournit un identifiant, celui-ci est prioritaire.
+    function getProfileKey(item) {
+      if (item.id !== undefined && item.id !== null && String(item.id).trim() !== '') {
+        return `id:${String(item.id).trim()}`;
+      }
+      const part = value => String(value ?? '').trim().toLocaleLowerCase('fr-FR');
+      return `profile:${[item.displayName, item.role, item.class, item.school].map(part).join('::')}`;
+    }
+
+    function getProfileVisibility(item) {
+      const key = getProfileKey(item);
+      if (Object.prototype.hasOwnProperty.call(hiddenProfiles, key)) return hiddenProfiles[key];
+      // Compatibilité avec les anciens réglages, qui étaient indexés uniquement par nom.
+      if (Object.prototype.hasOwnProperty.call(hiddenProfiles, item.displayName)) return hiddenProfiles[item.displayName];
+      return 'none';
+    }
+
+    // Les réglages Normal / VIP / Extra affichent maintenant un aperçu verrouillé
+    // au lieu de faire disparaître entièrement le profil. Le choix "all" reste retiré.
+    function getProfileLockInfo(item) {
+      const level = getProfileVisibility(item);
+      if (level === 'normal' && userRole === 'normal') {
+        return { badge: 'VIP', title: 'Profil réservé au VIP', message: 'Débloque les favoris VIP et consulte les profils autorisés.', action: 'Découvrir le VIP', tone: 'amber' };
+      }
+      if (level === 'vip' && !['vipExtra', 'extra'].includes(userRole)) {
+        return { badge: 'VIP EXTRA', title: 'Accès VIP Extra requis', message: 'Ce profil est réservé au grade VIP Extra.', action: 'Voir les offres', tone: 'violet' };
+      }
+      if (level === 'extra' && userRole !== 'extra') {
+        return { badge: 'EXTRA', title: 'Accès Extra réservé', message: 'Ce profil est verrouillé pour les visiteurs et les membres VIP.', action: 'Voir les offres', tone: 'violet' };
+      }
+      return null;
+    }
+
+    function trouverFicheParent(nom) {
+      const cible = normaliserRecherche(nom);
+      return rawData.find(item => item.role === 'Parent' && normaliserRecherche(item.displayName) === cible) || null;
+    }
+
+    function fermerFicheParent() {
+      const modal = document.getElementById('parent-profile-modal');
+      if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+    }
+
+    function ouvrirFicheParent(nom) {
+      const modal = document.getElementById('parent-profile-modal');
+      const content = document.getElementById('parent-profile-modal-content');
+      const title = document.getElementById('parent-profile-modal-title');
+      const parent = trouverFicheParent(nom);
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      if (!parent) {
+        title.textContent = 'Fiche parent indisponible';
+        content.innerHTML = `<div class="rounded-2xl border border-slate-700 bg-slate-950/70 p-4"><p class="text-sm font-semibold text-white">Cette fiche parent n’est pas présente dans les données chargées.</p><p class="text-xs text-slate-400 mt-2">Le nom est indiqué dans la relation, mais aucune fiche correspondante n’a été trouvée.</p><button type="button" onclick="fermerFicheParent()" class="mt-4 px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold">Fermer</button></div>`;
+        return;
+      }
+
+      const level = getProfileVisibility(parent);
+      if (level === 'all' && userRole !== 'extra') {
+        title.textContent = 'Fiche non disponible';
+        content.innerHTML = `<div class="rounded-2xl border border-rose-500/25 bg-rose-500/5 p-5 text-center"><i class="fa-solid fa-lock text-2xl text-rose-300"></i><h4 class="text-base font-extrabold text-white mt-3">Ce profil a été retiré</h4><p class="text-xs text-slate-400 mt-2">L’administration a rendu cette fiche indisponible.</p><button type="button" onclick="fermerFicheParent()" class="mt-4 px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold">Fermer</button></div>`;
+        return;
+      }
+
+      title.textContent = parent.displayName || 'Fiche parent';
+      const lockInfo = getProfileLockInfo(parent);
+      const relations = Array.isArray(parent.relations) ? parent.relations : [];
+      const detailsHTML = `
+        <div class="parent-profile-details space-y-3">
+          <div class="flex items-start gap-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
+            <div class="w-12 h-12 rounded-xl bg-gradient-to-tr ${getGradient(parent.displayName || 'Parent')} flex items-center justify-center text-white font-extrabold shrink-0">${echapperHTML(getInitials(parent.displayName || 'Parent'))}</div>
+            <div class="min-w-0"><div class="font-extrabold text-white text-lg break-words">${echapperHTML(parent.displayName || 'Parent')}</div><div class="text-xs text-sky-200 mt-1">Parent d’élève</div><div class="text-xs text-slate-400 mt-1">${echapperHTML(parent.school || 'CLG-LOUIS LUMIERE')}</div></div>
+          </div>
+          ${parent.motto ? `<p class="text-xs italic text-slate-300 border border-slate-800 bg-slate-950/60 rounded-xl p-3">« ${echapperHTML(parent.motto)} »</p>` : ''}
+          ${relations.length ? `<div class="rounded-2xl border border-slate-800 bg-slate-950/60 p-4"><p class="text-[10px] uppercase tracking-widest font-extrabold text-slate-500 mb-2"><i class="fa-solid fa-user-graduate mr-1"></i> Enfant(s) rattaché(s)</p><div class="space-y-1">${relations.map(rel => `<div class="text-sm text-slate-300 break-words">${echapperHTML(rel)}</div>`).join('')}</div></div>` : ''}
+        </div>`;
+
+      content.innerHTML = `<div class="parent-profile-content ${lockInfo ? 'locked' : ''}">${detailsHTML}${lockInfo ? `<div class="parent-profile-lock"><div class="max-w-xs"><span class="inline-flex px-3 py-1 rounded-full ${lockInfo.tone === 'amber' ? 'bg-amber-400/15 text-amber-200 border-amber-400/30' : 'bg-violet-400/15 text-violet-200 border-violet-400/30'} border text-[10px] font-black tracking-widest">${echapperHTML(lockInfo.badge)}</span><h4 class="text-lg font-extrabold text-white mt-3">${echapperHTML(lockInfo.title)}</h4><p class="text-xs text-slate-300 mt-2">${echapperHTML(lockInfo.message)}</p>${userRole === 'normal' || userRole === 'vip' ? `<button type="button" onclick="fermerFicheParent(); openVipModal()" class="mt-4 px-4 py-2.5 rounded-xl offer-gradient text-slate-950 font-extrabold text-xs"><i class="fa-solid fa-crown mr-1"></i>${echapperHTML(lockInfo.action)}</button>` : ''}</div></div>` : ''}</div><div class="flex justify-end mt-4"><button type="button" onclick="fermerFicheParent()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">Fermer</button></div>`;
+    }
+
+    function echapperHTML(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+
+    function estVip() { return userRole === 'vip' || userRole === 'vipExtra' || userRole === 'extra'; }
+    function roleLabel(role) { return role === 'extra' ? 'Admin Extra' : role === 'vipExtra' ? 'VIP Extra' : role === 'vip' ? 'VIP' : 'Normal'; }
+
+    function normaliserRecherche(value) {
+      return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr-FR').trim();
+    }
+
+    function ajouterActivite(titre, detail) {
+      activityNotifications.unshift({ id: `${Date.now()}-${Math.random().toString(36).slice(2,7)}`, titre: String(titre).slice(0,100), detail: String(detail).slice(0,250), date: new Date().toISOString() });
+      activityNotifications = activityNotifications.slice(0, 30);
+      enregistrerJSONStockage('activityNotifications', activityNotifications);
+    }
+
+    function actualiserCompteurFavoris() {
+      const count = document.getElementById('favorites-count');
+      if (count) count.textContent = String(userFavorites.length);
+    }
+
+    function actualiserControleVIP() {
+      const vipActif = estVip();
+      const banner = document.getElementById('vip-promo-banner');
+      const vipTools = document.getElementById('vip-tools-section');
+      if (banner) banner.classList.toggle('hidden', vipActif);
+      if (vipTools) vipTools.classList.toggle('hidden', !vipActif);
+      if (!vipActif) showFavoritesOnly = false;
+      const btn = document.getElementById('show-favorites-btn');
+      const label = document.getElementById('favorites-button-label');
+      if (btn) btn.classList.toggle('border-amber-300', showFavoritesOnly);
+      if (label) label.textContent = showFavoritesOnly ? 'Afficher tous les profils' : 'Afficher mes favoris';
+      document.body.classList.remove('compact-mode');
+      document.body.dataset.vipTheme = 'blue';
+      actualiserVueListe();
+      actualiserCompteurFavoris();
+    }
+
+    function actualiserVueListe() {
+      const grid = document.getElementById('cards-grid');
+      const button = document.getElementById('toggle-list-view-btn');
+      const active = estVip() && listViewEnabled;
+      if (grid) grid.classList.toggle('list-view', active);
+      if (button) {
+      button.setAttribute('aria-pressed', String(active));
+      button.classList.toggle('border-sky-300', active);
+      button.innerHTML = active
+        ? '<i class="fa-solid fa-grip mr-1"></i>Vue cartes'
+        : '<i class="fa-solid fa-list mr-1"></i>Vue liste';
+      }
+    }
+
+    function basculerVueListe() {
+      if (!estVip()) { openVipModal(); return; }
+      listViewEnabled = !listViewEnabled;
+      enregistrerJSONStockage('vipListViewEnabled', listViewEnabled);
+      actualiserVueListe();
+      currentPage = 1;
+      renderCards();
+    }
+
+    function basculerFavoris() {
+      if (!estVip()) { openVipModal(); return; }
+      showFavoritesOnly = !showFavoritesOnly;
+      const btn = document.getElementById('show-favorites-btn');
+      const label = document.getElementById('favorites-button-label');
+      if (btn) btn.classList.toggle('border-amber-300', showFavoritesOnly);
+      if (label) label.textContent = showFavoritesOnly ? 'Afficher tous les profils' : 'Afficher mes favoris';
+      currentPage = 1; renderCards();
+    }
+
+    function basculerFavori(item) {
+      if (!estVip()) { openVipModal(); return; }
+      const key = getProfileKey(item);
+      if (userFavorites.includes(key)) {
+        userFavorites = userFavorites.filter(value => value !== key);
+        ajouterActivite('Favori retiré', item.displayName || 'Profil');
+      } else {
+        userFavorites.push(key);
+        ajouterActivite('Profil ajouté aux favoris', item.displayName || 'Profil');
+      }
+      enregistrerJSONStockage('userFavorites', userFavorites);
+      actualiserCompteurFavoris(); renderCards();
+    }
+
+    async function signalerCorrection(item) {
+      const reason = prompt(`Décris la correction à apporter au profil « ${String(item.displayName || 'Profil').slice(0,120)} » :`);
+      if (!reason || reason.trim().length < 5) { if (reason !== null) alert('Écris au moins 5 caractères pour décrire la correction.'); return; }
+      const request = { profileKey: getProfileKey(item), profileName: String(item.displayName || '').slice(0,200), profileRole: String(item.role || '').slice(0,80), profileClass: String(item.class || '').slice(0,80), reason: reason.trim().slice(0,800), status: 'pending' };
+      try {
+        if (cloudEstConfigure()) {
+          await firebaseDb.collection('correction_requests').add({ ...request, createdAt: window.firebase.firestore.FieldValue.serverTimestamp() });
+          ajouterActivite('Correction signalée', item.displayName || 'Profil');
+          alert('Merci ! Le signalement a été envoyé à l’administration. Aucune donnée n’a été modifiée automatiquement.');
+        } else {
+          correctionRequestsLocal.unshift({ ...request, id: `local-${Date.now()}`, createdAt: new Date().toISOString() });
+          if (!enregistrerJSONStockage('correctionRequests', correctionRequestsLocal)) throw new Error('Échec de sauvegarde locale');
+          ajouterActivite('Correction signalée localement', item.displayName || 'Profil');
+          alert('Signalement enregistré dans ce navigateur. Configure Firebase pour le partager avec l’administration.');
+        }
+      } catch (error) {
+        alert(`Le signalement n’a pas été envoyé : ${error.message || error}. Vérifie les règles Firestore de correction_requests.`);
+      }
+    }
+
+    async function renderAdminCorrectionRequests() {
+      const list = document.getElementById('admin-correction-requests-list'); if (!list) return;
+      list.innerHTML = '';
+      let requests = [];
+      if (cloudEstConfigure()) {
+        if (!utilisateurEstAdminCloud()) { const p = document.createElement('p'); p.className = 'text-xs text-slate-500 italic p-3'; p.textContent = 'Connecte le compte administrateur Firebase dans la section Sauvegarde cloud pour consulter les signalements partagés.'; list.appendChild(p); return; }
+        try { const snap = await firebaseDb.collection('correction_requests').orderBy('createdAt','desc').limit(100).get(); requests = snap.docs.map(doc => ({id:doc.id,...doc.data(),source:'cloud'})); }
+        catch (error) { const p = document.createElement('p'); p.className = 'text-xs text-rose-300 p-3'; p.textContent = `Impossible de charger les signalements : ${error.message || error}. Vérifie les règles Firestore.`; list.appendChild(p); return; }
+      } else requests = correctionRequestsLocal.map(item => ({...item,source:'local'}));
+      adminCorrectionRequestCache = requests;
+      if (!requests.length) { const p = document.createElement('p'); p.className = 'text-xs text-slate-500 italic p-3'; p.textContent = 'Aucun signalement pour le moment.'; list.appendChild(p); return; }
+      requests.forEach(req => {
+        const card = document.createElement('div'); card.className = 'bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2';
+        const title = document.createElement('strong'); title.className = 'text-sm text-sky-200'; title.textContent = req.profileName || 'Profil';
+        const meta = document.createElement('p'); meta.className = 'text-[10px] text-slate-500'; meta.textContent = `${req.profileRole || ''}${req.profileClass ? ` · Classe ${req.profileClass}` : ''} · ${req.status || 'pending'}`;
+        const reason = document.createElement('p'); reason.className = 'text-xs text-slate-300 whitespace-pre-wrap break-words'; reason.textContent = req.reason || '';
+        card.append(title, meta, reason);
+        if ((req.status || 'pending') === 'pending') { const actions = document.createElement('div'); actions.className = 'flex justify-end gap-2'; for (const [status,label] of [['resolved','Marquer traité'],['dismissed','Ignorer']]) { const btn = document.createElement('button'); btn.type='button'; btn.className='px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200'; btn.textContent=label; btn.addEventListener('click', () => traiterCorrection(req.id, status)); actions.appendChild(btn); } card.appendChild(actions); }
+        list.appendChild(card);
+      });
+    }
+
+    async function traiterCorrection(id, status) {
+      const req = adminCorrectionRequestCache.find(item => item.id === id); if (!req) return;
+      if (!confirm(status === 'resolved' ? 'Marquer ce signalement comme traité ?' : 'Ignorer ce signalement ?')) return;
+      try {
+        if (req.source === 'cloud' && cloudEstConfigure()) await firebaseDb.collection('correction_requests').doc(id).update({ status, reviewedAt: window.firebase.firestore.FieldValue.serverTimestamp() });
+        else { correctionRequestsLocal = correctionRequestsLocal.map(item => item.id === id ? {...item,status,reviewedAt:new Date().toISOString()} : item); enregistrerJSONStockage('correctionRequests', correctionRequestsLocal); }
+        ajouterActivite('Signalement mis à jour', status === 'resolved' ? 'Signalement marqué comme traité.' : 'Signalement ignoré.');
+        await renderAdminCorrectionRequests();
+      } catch (error) { alert(`Impossible de mettre à jour le signalement : ${error.message || error}`); }
+    }
+
+    let currentPage = 1;
+    const itemsPerPage = 12;
+
+    const bgGradients = ['from-blue-600 to-indigo-600', 'from-emerald-600 to-teal-600', 'from-purple-600 to-pink-600', 'from-amber-500 to-orange-600', 'from-cyan-600 to-blue-600', 'from-rose-600 to-red-600'];
+
+    function getInitials(name) {
+      if (!name) return '??';
+      const parts = name.trim().split(' ');
+      return parts.length >= 2 ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase() : name.substring(0, 2).toUpperCase();
+    }
+
+    function getGradient(name) {
+      let hash = 0;
+      for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+      return bgGradients[Math.abs(hash) % bgGradients.length];
+    }
+
+    function updateInterfaceRole() {
+      const badge = document.getElementById('user-badge-status');
+      const adminBtn = document.getElementById('admin-panel-btn');
+      const logoutBtn = document.getElementById('logout-btn');
+
+      if (userRole === 'extra') {
+        badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30 flex items-center gap-1.5";
+        badge.innerHTML = `<i class="fa-solid fa-shield-halved"></i> Admin Extra`;
+        adminBtn.classList.remove('hidden');
+        logoutBtn.classList.remove('hidden');
+      } else if (userRole === 'vipExtra') {
+        badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-violet-500/20 text-violet-200 border border-violet-500/30 flex items-center gap-1.5";
+        badge.innerHTML = `<i class="fa-solid fa-gem"></i> VIP Extra`;
+        adminBtn.classList.add('hidden');
+        logoutBtn.classList.remove('hidden');
+      } else if (userRole === 'vip') {
+        badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1.5";
+        badge.innerHTML = `<i class="fa-solid fa-crown"></i> VIP Actif`;
+        adminBtn.classList.add('hidden');
+        logoutBtn.classList.remove('hidden');
+      } else {
+        badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 flex items-center gap-1.5";
+        badge.innerHTML = `<i class="fa-solid fa-user"></i> Mode Normal`;
+        adminBtn.classList.add('hidden');
+        logoutBtn.classList.add('hidden');
+      }
+      currentPage = 1;
+      actualiserControleVIP();
+      renderCards();
+    }
+
+    function deconnecter() {
+      userRole = 'normal';
+      localStorage.setItem('userRole', 'normal');
+      updateInterfaceRole();
+    }
+
+    async function loadData() {
+      const dropZone = document.getElementById('drop-zone');
+      try {
+        const response = await fetch('./data.json');
+        if (!response.ok) throw new Error("Accès direct bloqué");
+        rawData = await response.json();
+        dropZone.classList.add('hidden');
+        initApp();
+        await chargerVisibiliteCloud();
+      } catch (err) {
+        dropZone.classList.remove('hidden');
+        await chargerVisibiliteCloud();
+      }
+    }
+
+    function initApp() {
+      let students = 0, teachers = 0, staff = 0, parents = 0;
+      const classesSet = new Set();
+
+      rawData.forEach(item => {
+        if (item.role === 'Enseignant') teachers++;
+        else if (item.role === 'Personnel') staff++;
+        else if (item.role === 'Parent') parents++;
+        else {
+          students++;
+          if (item.class && item.class !== 'N/C') classesSet.add(item.class);
+        }
+      });
+
+      document.getElementById('stat-students').textContent = students;
+      document.getElementById('stat-teachers').textContent = teachers;
+      document.getElementById('stat-staff').textContent = staff;
+
+      const classSelect = document.getElementById('filter-class');
+      classSelect.innerHTML = '<option value="ALL">Toutes les classes</option>';
+      Array.from(classesSet).sort().forEach(cls => {
+        const opt = document.createElement('option');
+        opt.value = cls;
+        opt.textContent = `Classe ${cls}`;
+        classSelect.appendChild(opt);
+      });
+
+      updateInterfaceRole();
+    }
+
+    function renderCards() {
+      const grid = document.getElementById('cards-grid');
+      actualiserVueListe();
+      const emptyState = document.getElementById('empty-state');
+      const paginationContainer = document.getElementById('pagination-container');
+      
+      const search = document.getElementById('search-input').value.toLowerCase().trim();
+      const roleFilter = document.getElementById('filter-role').value;
+      const classFilter = document.getElementById('filter-class').value;
+      const sortOrder = document.getElementById('sort-order').value;
+
+      let filtered = rawData.filter(item => {
+        const hideLevel = getProfileVisibility(item);
+        // Les fiches Parent ne sont jamais affichées comme cartes de premier niveau.
+        // Elles restent accessibles en cliquant sur le nom du parent dans une relation.
+        if (item.role === 'Parent') return false;
+        // Un profil retiré reste absent ; les autres restrictions affichent un aperçu verrouillé.
+        if (hideLevel === 'all') return false;
+        if (showFavoritesOnly && !userFavorites.includes(getProfileKey(item))) return false;
+
+        const searchableText = normaliserRecherche([item.displayName, item.class, item.role, item.school, item.motto, ...(Array.isArray(item.relations) ? item.relations : [])].join(' '));
+        const normalizedQuery = normaliserRecherche(search);
+        const matchesSearch = !normalizedQuery || searchableText.includes(normalizedQuery);
+        const matchesRole = roleFilter === 'ALL' || item.role === roleFilter;
+        const matchesClass = classFilter === 'ALL' || item.class === classFilter;
+        return matchesSearch && matchesRole && matchesClass;
+      });
+
+      filtered.sort((a, b) => {
+        const nameA = a.displayName.toLowerCase();
+        const nameB = b.displayName.toLowerCase();
+        return sortOrder === 'AZ' ? nameA.localeCompare(nameB) : nameB.localeCompare(nameA);
+      });
+
+      grid.innerHTML = '';
+      paginationContainer.innerHTML = '';
+
+      if (filtered.length === 0) {
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+
+      const totalPages = Math.ceil(filtered.length / itemsPerPage);
+      if (currentPage > totalPages) currentPage = totalPages;
+      const startIdx = (currentPage - 1) * itemsPerPage;
+      const paginatedItems = filtered.slice(startIdx, startIdx + itemsPerPage);
+
+      paginatedItems.forEach((item, index) => {
+        const initials = getInitials(item.displayName);
+        const gradient = getGradient(item.displayName);
+
+        const card = document.createElement('div');
+        card.className = "profile-card glass-panel rounded-2xl p-5 hover:border-slate-700/80 transition-all flex flex-col justify-between";
+
+        let cardHTML = `
+          <div>
+            <div class="flex items-start justify-between gap-3 mb-4">
+              <div class="w-12 h-12 rounded-xl bg-gradient-to-tr ${gradient} flex items-center justify-center text-white font-bold text-base shadow-lg shrink-0">${echapperHTML(initials)}</div>
+              <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-brand-500/15 text-brand-400 border border-brand-500/20">${echapperHTML(item.role === 'Élève' ? 'Classe ' + (item.class || 'N/C') : (item.role || 'Profil'))}</span>
+            </div>
+            <h3 class="font-bold text-white text-base leading-snug">${echapperHTML(item.displayName || 'Profil sans nom')}</h3>
+            <p class="text-xs text-slate-400 mt-1">${echapperHTML(item.school || 'CLG-LOUIS LUMIERE')}</p>
+        `;
+
+        if (item.motto) {
+          cardHTML += `<p class="profile-details mt-3 text-xs italic text-slate-300 bg-slate-900/60 p-2.5 rounded-xl border border-slate-800/50">« ${echapperHTML(item.motto)} »</p>`;
+        }
+
+        if (item.relations && item.relations.length > 0) {
+          const isParentRole = item.role === 'Parent';
+          const relationsToShow = (userRole === 'normal' && !isParentRole) ? [item.relations[0]] : item.relations;
+          const title = isParentRole ? 'Enfant(s) rattaché(s)' : (userRole === 'normal' ? 'Responsable (1 visible)' : 'Responsable(s)');
+          const icon = isParentRole ? 'fa-user-graduate text-brand-400' : 'fa-people-roof text-emerald-400';
+
+          cardHTML += `
+            <div class="mt-4 pt-3 border-t border-slate-800/80">
+              <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1.5">
+                <i class="fa-solid ${icon} me-1"></i> ${title}
+              </span>
+              <div class="space-y-1">
+                ${relationsToShow.map(rel => `
+                  <button type="button" data-parent-name="${echapperHTML(rel)}" title="Ouvrir la fiche parent" class="profile-details profile-parent-link text-xs font-medium">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block shrink-0"></span>
+                    <span class="parent-link-name">${echapperHTML(rel)}</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square text-[9px] opacity-60 shrink-0"></i>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }
+
+        cardHTML += `</div>`;
+        card.innerHTML = cardHTML;
+        card.querySelectorAll('[data-parent-name]').forEach(button => {
+          button.addEventListener('click', () => ouvrirFicheParent(button.getAttribute('data-parent-name') || ''));
+        });
+        const actionBar = document.createElement('div');
+        actionBar.className = 'mt-4 pt-3 border-t border-slate-800 flex flex-wrap gap-2';
+        // Aucun bouton Favoris n'est affiché aux visiteurs en mode normal.
+        if (estVip()) {
+          const favoriteButton = document.createElement('button');
+          favoriteButton.type = 'button';
+          favoriteButton.className = 'flex-1 min-w-[95px] px-2.5 py-2 rounded-lg border border-amber-500/25 bg-amber-500/5 hover:bg-amber-500/10 text-amber-200 text-[11px] font-semibold';
+          const isFavorite = userFavorites.includes(getProfileKey(item));
+          favoriteButton.innerHTML = `<i class="fa-${isFavorite ? 'solid' : 'regular'} fa-star mr-1"></i>${isFavorite ? 'Favori' : 'Ajouter aux favoris'}`;
+          favoriteButton.addEventListener('click', () => basculerFavori(item));
+          actionBar.appendChild(favoriteButton);
+        }
+
+        const correctionButton = document.createElement('button');
+        correctionButton.type = 'button';
+        correctionButton.className = 'px-2.5 py-2 rounded-lg border border-sky-500/20 bg-sky-500/5 hover:bg-sky-500/10 text-sky-200 text-[11px] font-semibold';
+        correctionButton.innerHTML = '<i class="fa-solid fa-flag mr-1"></i>Signaler une erreur';
+        correctionButton.addEventListener('click', () => signalerCorrection(item));
+        actionBar.appendChild(correctionButton);
+        card.appendChild(actionBar);
+
+        if (estVip()) {
+          const requestButton = document.createElement('button');
+          requestButton.type = 'button';
+          requestButton.className = 'mt-2 w-full px-3 py-2 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-200 text-xs font-semibold transition';
+          requestButton.innerHTML = '<i class="fa-solid fa-user-minus mr-1.5"></i>Demander le retrait de ce profil';
+          requestButton.addEventListener('click', () => ouvrirDemandeRetrait(item));
+          card.appendChild(requestButton);
+        }
+
+        const lockInfo = getProfileLockInfo(item);
+        if (lockInfo) {
+          card.classList.add('profile-card-locked', 'relative', 'overflow-hidden');
+          const overlay = document.createElement('div');
+          overlay.className = 'profile-lock-overlay rounded-2xl';
+          overlay.innerHTML = `
+            <div class="max-w-xs">
+              <span class="inline-flex px-3 py-1 rounded-full ${lockInfo.tone === 'amber' ? 'bg-amber-400/15 text-amber-200 border-amber-400/30' : 'bg-violet-400/15 text-violet-200 border-violet-400/30'} border text-[10px] font-black tracking-widest"><i class="fa-solid fa-lock mr-1"></i>${echapperHTML(lockInfo.badge)}</span>
+              <h4 class="text-base font-extrabold text-white mt-3">${echapperHTML(lockInfo.title)}</h4>
+              <p class="text-xs text-slate-300 mt-2">${echapperHTML(lockInfo.message)}</p>
+              ${(userRole === 'normal' || userRole === 'vip') ? `<button type="button" class="mt-4 px-4 py-2 rounded-xl offer-gradient text-slate-950 font-extrabold text-xs"><i class="fa-solid fa-crown mr-1"></i>${echapperHTML(lockInfo.action)}</button>` : ''}
+            </div>`;
+          const promoButton = overlay.querySelector('button');
+          if (promoButton) promoButton.addEventListener('click', event => { event.stopPropagation(); openVipModal(); });
+          card.appendChild(overlay);
+        }
+        grid.appendChild(card);
+
+        // Les bannières de promotion ne sont affichées qu’en mode normal.
+        if (userRole === 'normal' && (index + 1) % 3 === 0) {
+          const adCard = document.createElement('div');
+          adCard.className = "glass-panel rounded-2xl p-5 border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-violet-500/10 flex flex-col justify-between relative overflow-hidden";
+          adCard.innerHTML = `
+            <div class="flex items-center gap-2 text-amber-300 text-[10px] uppercase font-extrabold tracking-widest"><i class="fa-solid fa-crown"></i> Option VIP</div>
+            <div class="text-center py-4">
+              <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-amber-500/15 text-amber-300 flex items-center justify-center text-xl"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+              <h4 class="font-extrabold text-white text-base">Ton annuaire, à ta façon</h4>
+              <p class="text-xs text-slate-300 mt-2">Sans promotions intégrées et avec tes favoris privés, réservés aux membres VIP.</p>
+              <button type="button" onclick="openVipModal()" class="mt-4 px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg transition"><i class="fa-solid fa-crown mr-1"></i>Découvrir le VIP</button>
+            </div>
+            <p class="text-[10px] text-slate-500 text-center">Les profils retirés ou masqués par l’administration restent indisponibles.</p>
+          `;
+          grid.appendChild(adCard);
+        }
+      });
+
+      if (totalPages > 1) {
+        let pagHTML = `<button onclick="changerPage(${currentPage - 1})" ${currentPage === 1 ? 'disabled class="opacity-40 cursor-not-allowed"' : ''} class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-200">Précédent</button>`;
+        pagHTML += `<span class="text-xs text-slate-400 px-2">Page ${currentPage} / ${totalPages}</span>`;
+        pagHTML += `<button onclick="changerPage(${currentPage + 1})" ${currentPage === totalPages ? 'disabled class="opacity-40 cursor-not-allowed"' : ''} class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-200">Suivant</button>`;
+        paginationContainer.innerHTML = pagHTML;
+      }
+    }
+
+    function changerPage(p) {
+      currentPage = p;
+      renderCards();
+      window.scrollTo({ top: 200, behavior: 'smooth' });
+    }
+
+    function openVipModal() { document.getElementById('vip-modal').classList.remove('hidden'); document.getElementById('vip-modal').classList.add('flex'); }
+    function closeVipModal() { document.getElementById('vip-modal').classList.add('hidden'); document.getElementById('vip-modal').classList.remove('flex'); }
+
+    function choisirOffreGratuite() {
+      userRole = 'normal';
+      try { localStorage.setItem('userRole', 'normal'); } catch (_) {}
+      closeVipModal();
+      updateInterfaceRole();
+      ajouterActivite('Offre choisie', 'Mode Normal gratuit activé.');
+    }
+
+    function demanderOffre(plan, price) {
+      if (!['vip', 'vipExtra'].includes(plan)) return;
+      activePurchaseOffer = { plan, price: Number(price), label: plan === 'vipExtra' ? 'VIP Extra' : 'VIP' };
+      document.getElementById('purchase-request-offer').textContent = `${activePurchaseOffer.label} — ${activePurchaseOffer.price} €`;
+      document.getElementById('purchase-request-name').value = '';
+      document.getElementById('purchase-request-email').value = '';
+      document.getElementById('purchase-request-note').value = '';
+      document.getElementById('purchase-request-status').textContent = '';
+      closeVipModal();
+      const modal = document.getElementById('purchase-request-modal');
+      modal.classList.remove('hidden');
+      document.getElementById('purchase-request-name').focus();
+    }
+
+    function fermerDemandeOffre() {
+      const modal = document.getElementById('purchase-request-modal');
+      if (modal) modal.classList.add('hidden');
+      activePurchaseOffer = null;
+    }
+
+    async function envoyerDemandeOffre() {
+      if (!activePurchaseOffer) return;
+      const name = document.getElementById('purchase-request-name').value.trim();
+      const email = document.getElementById('purchase-request-email').value.trim();
+      const note = document.getElementById('purchase-request-note').value.trim();
+      const status = document.getElementById('purchase-request-status');
+      const button = document.getElementById('submit-purchase-request-btn');
+      if (!name) { status.textContent = 'Indique un nom ou pseudonyme pour que l’administrateur retrouve la demande.'; status.className = 'text-xs text-rose-300 mt-3'; return; }
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { status.textContent = 'Vérifie le format de l’adresse e-mail.'; status.className = 'text-xs text-rose-300 mt-3'; return; }
+      const payload = {
+        plan: activePurchaseOffer.plan,
+        planName: activePurchaseOffer.label,
+        priceEuros: activePurchaseOffer.price,
+        name: name.slice(0, 100),
+        email: email.slice(0, 254),
+        message: note.slice(0, 500),
+        status: 'pending'
+      };
+      button.disabled = true;
+      button.classList.add('opacity-60', 'cursor-not-allowed');
+      status.textContent = 'Envoi de la demande…';
+      status.className = 'text-xs text-sky-300 mt-3';
+      try {
+        if (cloudEstConfigure()) {
+          await firebaseDb.collection('purchase_requests').add({
+            ...payload,
+            createdAt: window.firebase.firestore.FieldValue.serverTimestamp()
+          });
+          ajouterActivite('Demande VIP envoyée', `${payload.planName} — ${payload.priceEuros} €`);
+          status.textContent = 'Demande envoyée à l’administration. Aucun paiement n’a été effectué.';
+          status.className = 'text-xs text-emerald-300 mt-3';
+          alert('Demande envoyée à l’administrateur. Il se chargera de la suite. Aucun paiement n’a été effectué ici.');
+          fermerDemandeOffre();
+        } else {
+          purchaseRequestsLocal.unshift({ ...payload, id: `local-${Date.now()}`, createdAt: new Date().toISOString() });
+          if (!enregistrerJSONStockage('purchaseRequestsLocal', purchaseRequestsLocal)) throw new Error('Le navigateur ne permet pas de sauvegarder cette demande.');
+          status.textContent = 'Demande sauvegardée uniquement sur cet appareil. Elle ne sera pas visible par l’administrateur tant que Firebase n’est pas configuré.';
+          status.className = 'text-xs text-amber-300 mt-3';
+          alert('Firebase n’est pas configuré : la demande est enregistrée sur cet appareil uniquement. Configure Firebase pour l’envoyer à l’administration.');
+        }
+      } catch (error) {
+        status.textContent = `Échec de l’envoi : ${error.message || error}. Vérifie les règles Firestore purchase_requests.`;
+        status.className = 'text-xs text-rose-300 mt-3';
+      } finally {
+        button.disabled = false;
+        button.classList.remove('opacity-60', 'cursor-not-allowed');
+      }
+    }
+
+    async function codeVipHash(rawCode) {
+      const code = String(rawCode || '').trim().toUpperCase();
+      if (!code) throw new Error('Entre un code.');
+      if (!window.crypto || !window.crypto.subtle) throw new Error('La vérification des codes nécessite HTTPS ou un serveur local sécurisé.');
+      const buffer = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(code));
+      return Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function validerCodeVip() {
+      const code = document.getElementById('vip-code-input').value.trim().toUpperCase();
+      if (!code) return alert('Entre un code VIP ou Extra.');
+      let role = null;
+      if (cloudEstConfigure()) {
+        try {
+          const hash = await codeVipHash(code);
+          const doc = await firebaseDb.collection('vip_codes').doc(hash).get();
+          if (doc.exists) {
+            const data = doc.data() || {};
+            if (data.active !== false && ['vip', 'vipExtra', 'extra'].includes(data.role)) role = data.role;
+          }
+        } catch (error) {
+          return alert(`Impossible de vérifier le code en ligne : ${error.message || error}. Vérifie la configuration Firebase et les règles vip_codes.`);
+        }
+      } else {
+        role = customCodes[code] || null;
+      }
+      if (!role) return alert(cloudEstConfigure() ? 'Code invalide ou désactivé dans Firebase.' : 'Code invalide. Configure Firebase pour synchroniser les codes entre appareils.');
+      userRole = role;
+      try { localStorage.setItem('userRole', role); } catch (_) {}
+      closeVipModal();
+      updateInterfaceRole();
+      ajouterActivite('Grade activé', `Mode ${roleLabel(role)} activé sur cet appareil.`);
+      alert(`Accès activé : ${roleLabel(role)}. Sur un autre appareil, saisis de nouveau le code.`);
+    }
+
+    function ouvrirDemandeRetrait(item) {
+      if (!estVip()) {
+        alert('Cette fonction est réservée aux comptes VIP.');
+        return;
+      }
+      activeRemovalProfile = {
+        key: getProfileKey(item),
+        name: String(item.displayName || 'Profil sans nom').slice(0, 200),
+        role: String(item.role || 'Rôle inconnu').slice(0, 80),
+        profileClass: String(item.class || '').slice(0, 80)
+      };
+      document.getElementById('removal-profile-label').textContent = `${activeRemovalProfile.name} — ${activeRemovalProfile.role}${activeRemovalProfile.profileClass ? ` · Classe ${activeRemovalProfile.profileClass}` : ''}`;
+      document.getElementById('removal-request-reason').value = '';
+      document.getElementById('removal-request-status').textContent = '';
+      document.getElementById('removal-request-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('removal-request-reason').focus(), 0);
+    }
+
+    function fermerDemandeRetrait() {
+      document.getElementById('removal-request-modal').classList.add('hidden');
+      activeRemovalProfile = null;
+    }
+
+    async function envoyerDemandeRetrait() {
+      if (!activeRemovalProfile) return alert('Sélectionne d’abord un profil.');
+      if (!estVip()) return alert('Cette fonction est réservée aux comptes VIP.');
+
+      const reasonInput = document.getElementById('removal-request-reason');
+      const reason = reasonInput.value.trim();
+      const status = document.getElementById('removal-request-status');
+      const sendButton = document.getElementById('send-removal-request-btn');
+      if (reason.length < 10) {
+        status.textContent = 'Écris une explication d’au moins 10 caractères.';
+        status.className = 'text-xs text-rose-300 mt-3';
+        reasonInput.focus();
+        return;
+      }
+
+      sendButton.disabled = true;
+      sendButton.classList.add('opacity-60', 'cursor-not-allowed');
+      status.textContent = 'Envoi de la demande…';
+      status.className = 'text-xs text-sky-300 mt-3';
+      const baseRequest = {
+        profileKey: activeRemovalProfile.key,
+        profileName: activeRemovalProfile.name,
+        profileRole: activeRemovalProfile.role,
+        profileClass: activeRemovalProfile.profileClass,
+        reason: reason.slice(0, 1000),
+        requesterRole: userRole,
+        status: 'pending'
+      };
+
+      try {
+        if (cloudEstConfigure()) {
+          await firebaseDb.collection('removal_requests').add({
+            ...baseRequest,
+            createdAt: window.firebase.firestore.FieldValue.serverTimestamp()
+          });
+          fermerDemandeRetrait();
+          alert('Demande envoyée à l’administration. Le profil ne sera pas retiré tant que l’administrateur n’aura pas examiné la demande.');
+        } else {
+          const localRequest = { ...baseRequest, id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, createdAt: new Date().toISOString() };
+          removalRequestsLocal.unshift(localRequest);
+          if (!enregistrerJSONStockage('removalRequests', removalRequestsLocal)) throw new Error('Le navigateur n’a pas pu enregistrer la demande.');
+          fermerDemandeRetrait();
+          alert('Demande enregistrée dans ce navigateur uniquement. Configure Firebase pour la partager avec l’administration sur les autres appareils.');
+        }
+        if (!document.getElementById('admin-modal').classList.contains('hidden')) renderAdminRemovalRequests();
+      } catch (erreur) {
+        status.textContent = `Impossible d’envoyer la demande : ${erreur.message || erreur}. Vérifie les règles Firestore pour la collection removal_requests.`;
+        status.className = 'text-xs text-rose-300 mt-3';
+      } finally {
+        sendButton.disabled = false;
+        sendButton.classList.remove('opacity-60', 'cursor-not-allowed');
+      }
+    }
+
+    function openAdminModal() { document.getElementById('admin-modal').classList.remove('hidden'); renderAdminPanel(); }
+    function closeAdminModal() { document.getElementById('admin-modal').classList.add('hidden'); }
+
+    async function enregistrerCodeDansCloud(code, role) {
+      if (!cloudEstConfigure() || !utilisateurEstAdminCloud()) return false;
+      const hash = await codeVipHash(code);
+      await firebaseDb.collection('vip_codes').doc(hash).set({
+        code: String(code).trim().toUpperCase(),
+        role,
+        active: true,
+        updatedAt: window.firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+      return true;
+    }
+
+    async function chargerCodesFirebase(options = {}) {
+      if (!cloudEstConfigure() || !utilisateurEstAdminCloud()) return false;
+      try {
+        let snapshot = await firebaseDb.collection('vip_codes').get();
+        if (snapshot.empty && options.initialiserSiVide && Object.keys(customCodes || {}).length > 0) {
+          const importer = confirm('Aucun code n’existe encore dans Firebase. Importer les codes déjà présents sur ce navigateur ? Supprime ensuite les anciens codes trop faciles à deviner.');
+          if (importer) {
+            for (const [code, role] of Object.entries(customCodes)) {
+              if (['vip', 'vipExtra', 'extra'].includes(role)) await enregistrerCodeDansCloud(code, role);
+            }
+            snapshot = await firebaseDb.collection('vip_codes').get();
+          }
+        }
+        const cloudCodes = {};
+        snapshot.forEach(doc => {
+          const data = doc.data() || {};
+          if (data.active !== false && data.code && ['vip', 'vipExtra', 'extra'].includes(data.role)) cloudCodes[String(data.code).toUpperCase()] = data.role;
+        });
+        customCodes = cloudCodes;
+        enregistrerJSONStockage('customCodes', customCodes);
+        renderAdminPanel();
+        afficherEtatCloud(`✓ ${Object.keys(customCodes).length} code(s) VIP/Extra synchronisé(s) depuis Firebase.`);
+        return true;
+      } catch (error) {
+        afficherEtatCloud(`Impossible de synchroniser les codes : ${error.message || error}. Vérifie les règles vip_codes.`, true);
+        return false;
+      }
+    }
+
+    async function creerCodeAdmin() {
+      const input = document.getElementById('new-code-name');
+      const name = input.value.trim().toUpperCase();
+      const type = document.getElementById('new-code-type').value;
+      if (!/^[A-Z0-9_-]{6,40}$/.test(name)) return alert('Utilise 6 à 40 caractères : lettres sans accent, chiffres, tirets ou tirets bas.');
+      if (!['vip', 'vipExtra', 'extra'].includes(type)) return alert('Type de code invalide.');
+      try {
+        if (cloudEstConfigure()) {
+          if (!utilisateurEstAdminCloud()) return alert('Connecte le compte administrateur Firebase dans la section Sauvegarde cloud pour synchroniser les codes.');
+          await enregistrerCodeDansCloud(name, type);
+        }
+        customCodes[name] = type;
+        enregistrerJSONStockage('customCodes', customCodes);
+        input.value = '';
+        renderAdminPanel();
+        alert(cloudEstConfigure() ? 'Code ajouté et synchronisé dans Firebase.' : 'Code ajouté localement. Configure Firebase pour le partager entre appareils.');
+      } catch (error) { alert(`Impossible d’enregistrer le code : ${error.message || error}`); }
+    }
+
+    async function supprimerCode(code) {
+      if (!confirm(`Supprimer le code ${code} ?`)) return;
+      try {
+        if (cloudEstConfigure()) {
+          if (!utilisateurEstAdminCloud()) return alert('Connecte le compte administrateur Firebase.');
+          const hash = await codeVipHash(code);
+          await firebaseDb.collection('vip_codes').doc(hash).delete();
+        }
+        delete customCodes[code];
+        enregistrerJSONStockage('customCodes', customCodes);
+        renderAdminPanel();
+      } catch (error) { alert(`Impossible de supprimer le code : ${error.message || error}`); }
+    }
+
+    async function changerTypeCode(code, newType) {
+      if (!['vip', 'vipExtra', 'extra'].includes(newType)) return;
+      try {
+        if (cloudEstConfigure()) {
+          if (!utilisateurEstAdminCloud()) return alert('Connecte le compte administrateur Firebase.');
+          const hash = await codeVipHash(code);
+          await firebaseDb.collection('vip_codes').doc(hash).set({ code, role: newType, active: true, updatedAt: window.firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        }
+        customCodes[code] = newType;
+        enregistrerJSONStockage('customCodes', customCodes);
+        renderAdminPanel();
+      } catch (error) { alert(`Impossible de modifier ce code : ${error.message || error}`); }
+    }
+
+    function supprimerDemande(index) {
+      vipRequests.splice(index, 1);
+      localStorage.setItem('vipRequests', JSON.stringify(vipRequests));
+      renderAdminPanel();
+    }
+
+    function accepterDemande(index, nomPersonne) {
+      const generatedCode = "VIP-" + nomPersonne.toUpperCase().split(' ')[0] + Math.floor(Math.random() * 900 + 100);
+      customCodes[generatedCode] = 'vip';
+      localStorage.setItem('customCodes', JSON.stringify(customCodes));
+      vipRequests.splice(index, 1);
+      localStorage.setItem('vipRequests', JSON.stringify(vipRequests));
+      renderAdminPanel();
+      alert(`Code généré pour ${nomPersonne} : ${generatedCode}`);
+    }
+
+    function renderAdminPanel() {
+      const listDiv = document.getElementById('codes-list');
+      listDiv.innerHTML = '';
+      const entries = Object.entries(customCodes);
+      if (!entries.length) {
+        const empty = document.createElement('p'); empty.className = 'text-xs text-slate-500 italic p-3'; empty.textContent = 'Aucun code local chargé. Connecte Firebase pour synchroniser les codes.'; listDiv.appendChild(empty);
+      }
+      entries.forEach(([code, type]) => {
+        const row = document.createElement('div'); row.className = 'flex flex-wrap items-center justify-between gap-2 bg-slate-900 p-2.5 rounded-xl border border-slate-800 text-xs';
+        const label = document.createElement('div');
+        const strong = document.createElement('strong'); strong.className = 'text-white'; strong.textContent = code;
+        const tag = document.createElement('span'); tag.className = `ml-2 px-2 py-0.5 rounded text-[10px] ${type === 'extra' ? 'bg-purple-500/20 text-purple-300' : type === 'vipExtra' ? 'bg-violet-500/20 text-violet-200' : 'bg-amber-500/20 text-amber-300'}`;
+        tag.textContent = roleLabel(type); label.append(strong, tag);
+        const controls = document.createElement('div'); controls.className = 'flex items-center gap-2';
+        const select = document.createElement('select'); select.className = 'bg-slate-800 text-slate-300 rounded px-2 py-1 text-[11px] outline-none';
+        [['vip','VIP'],['vipExtra','VIP Extra'],['extra','Admin Extra']].forEach(([value, text]) => { const opt = document.createElement('option'); opt.value = value; opt.textContent = text; opt.selected = value === type; select.appendChild(opt); });
+        select.addEventListener('change', () => changerTypeCode(code, select.value));
+        const del = document.createElement('button'); del.className = 'text-red-400 px-2 py-1'; del.title = 'Supprimer le code'; del.innerHTML = '<i class="fa-solid fa-trash"></i>'; del.addEventListener('click', () => supprimerCode(code));
+        controls.append(select, del); row.append(label, controls); listDiv.appendChild(row);
+      });
+
+      document.getElementById('req-count-badge').textContent = vipRequests.length;
+      const reqDiv = document.getElementById('admin-requests-list');
+      reqDiv.innerHTML = vipRequests.length === 0 ? `<div class="text-xs text-slate-500 italic p-3 text-center">Aucune demande manuelle locale.</div>` : vipRequests.map((req, idx) => `
+        <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 space-y-2 text-xs">
+          <div class="flex justify-between items-center gap-2"><strong class="text-amber-300">${echapperHTML(req.name)}</strong><span class="text-[10px] text-slate-500">${echapperHTML(req.date)}</span></div>
+          <p class="text-slate-300 italic bg-slate-950 p-2 rounded">« ${echapperHTML(req.msg)} »</p>
+          <div class="flex justify-end gap-2"><button onclick="supprimerDemande(${idx})" class="px-3 py-1 bg-slate-800 text-slate-300 rounded">Retirer</button></div>
+        </div>
+      `).join('');
+
+      renderAdminPurchaseRequests();
+      renderAdminVisibilityList();
+      renderAdminRemovalRequests();
+      renderAdminCorrectionRequests();
+    }
+
+    async function renderAdminPurchaseRequests() {
+      const list = document.getElementById('admin-purchase-requests-list');
+      const count = document.getElementById('purchase-requests-count');
+      if (!list || !count) return;
+      list.innerHTML = '';
+      let requests = [];
+      if (cloudEstConfigure()) {
+        if (!utilisateurEstAdminCloud()) {
+          count.textContent = 'Connexion admin requise';
+          const message = document.createElement('p'); message.className = 'text-xs text-slate-500 italic p-3'; message.textContent = 'Connecte le compte administrateur Firebase pour voir les demandes envoyées depuis tous les appareils.'; list.appendChild(message); return;
+        }
+        try {
+          const snap = await firebaseDb.collection('purchase_requests').orderBy('createdAt', 'desc').limit(100).get();
+          requests = snap.docs.map(doc => ({ id: doc.id, ...doc.data(), source: 'cloud' }));
+        } catch (error) {
+          count.textContent = 'Erreur'; const message = document.createElement('p'); message.className = 'text-xs text-rose-300 p-3'; message.textContent = `Chargement impossible : ${error.message || error}. Vérifie les règles purchase_requests.`; list.appendChild(message); return;
+        }
+      } else {
+        requests = purchaseRequestsLocal.map(req => ({ ...req, source: 'local' }));
+      }
+      adminPurchaseRequestCache = requests;
+      const pending = requests.filter(req => (req.status || 'pending') === 'pending').length;
+      count.textContent = `${pending} en attente`;
+      if (!requests.length) { const empty = document.createElement('p'); empty.className = 'text-xs text-slate-500 italic p-3'; empty.textContent = 'Aucune demande d’offre pour le moment.'; list.appendChild(empty); return; }
+      requests.forEach(req => {
+        const card = document.createElement('div'); card.className = 'admin-request-card space-y-2';
+        const title = document.createElement('div'); title.className = 'flex items-start justify-between gap-3';
+        const plan = document.createElement('strong'); plan.className = 'text-sm text-amber-200'; plan.textContent = `${req.planName || req.plan || 'Offre VIP'} — ${Number(req.priceEuros || 0)} €`;
+        const state = document.createElement('span'); state.className = 'text-[10px] px-2 py-1 rounded-full bg-slate-800 text-slate-300'; state.textContent = req.status || 'pending';
+        title.append(plan, state);
+        const meta = document.createElement('p'); meta.className = 'text-xs text-slate-300'; meta.textContent = `${req.name || 'Sans nom'}${req.email ? ` · ${req.email}` : ''}`;
+        const msg = document.createElement('p'); msg.className = 'text-xs text-slate-400 whitespace-pre-wrap break-words'; msg.textContent = req.message || 'Aucun message.';
+        card.append(title, meta, msg);
+        if ((req.status || 'pending') === 'pending') {
+          const actions = document.createElement('div'); actions.className = 'flex justify-end gap-2 pt-2';
+          const done = document.createElement('button'); done.className = 'px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold'; done.textContent = 'Marquer traitée'; done.addEventListener('click', () => traiterDemandeOffre(req.id, 'processed'));
+          const reject = document.createElement('button'); reject.className = 'px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold'; reject.textContent = 'Refuser'; reject.addEventListener('click', () => traiterDemandeOffre(req.id, 'rejected'));
+          actions.append(done, reject); card.appendChild(actions);
+        }
+        list.appendChild(card);
+      });
+    }
+
+    async function traiterDemandeOffre(id, status) {
+      const req = adminPurchaseRequestCache.find(item => item.id === id);
+      if (!req || !['processed','rejected'].includes(status)) return;
+      if (cloudEstConfigure() && !utilisateurEstAdminCloud()) return alert('Connecte le compte administrateur Firebase.');
+      if (!confirm(status === 'processed' ? 'Marquer cette demande comme traitée ? Tu attribueras le code VIP séparément.' : 'Refuser cette demande ?')) return;
+      try {
+        if (req.source === 'cloud' && cloudEstConfigure()) {
+          await firebaseDb.collection('purchase_requests').doc(id).update({ status, reviewedAt: window.firebase.firestore.FieldValue.serverTimestamp() });
+        } else {
+          purchaseRequestsLocal = purchaseRequestsLocal.map(item => item.id === id ? { ...item, status, reviewedAt: new Date().toISOString() } : item);
+          enregistrerJSONStockage('purchaseRequestsLocal', purchaseRequestsLocal);
+        }
+        await renderAdminPurchaseRequests();
+      } catch (error) { alert(`Impossible de traiter cette demande : ${error.message || error}`); }
+    }
+
+    async function renderAdminRemovalRequests() {
+      const list = document.getElementById('admin-removal-requests-list');
+      const count = document.getElementById('removal-requests-count');
+      if (!list || !count) return;
+      list.innerHTML = '';
+
+      let requests = [];
+      if (cloudEstConfigure()) {
+        if (!utilisateurEstAdminCloud()) {
+          count.textContent = 'Administration requise';
+          const message = document.createElement('p');
+          message.className = 'text-xs text-slate-500 italic p-3';
+          message.textContent = 'Connecte le compte administrateur Firebase dans « Sauvegarde cloud gratuite » pour consulter les demandes partagées.';
+          list.appendChild(message);
+          return;
+        }
+        try {
+          const snapshot = await firebaseDb.collection('removal_requests').orderBy('createdAt', 'desc').limit(100).get();
+          requests = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data(), source: 'cloud' }));
+          adminRemovalRequestCache = requests;
+        } catch (erreur) {
+          count.textContent = 'Erreur de chargement';
+          const message = document.createElement('p');
+          message.className = 'text-xs text-rose-300 italic p-3';
+          message.textContent = `Impossible de lire les demandes : ${erreur.message || erreur}. Vérifie les règles Firestore de removal_requests.`;
+          list.appendChild(message);
+          return;
+        }
+      } else {
+        requests = removalRequestsLocal.map(req => ({ ...req, source: 'local' }));
+        adminRemovalRequestCache = requests;
+      }
+
+      const pendingCount = requests.filter(req => (req.status || 'pending') === 'pending').length;
+      count.textContent = `${pendingCount} en attente`;
+      if (requests.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'text-xs text-slate-500 italic p-3';
+        empty.textContent = 'Aucune demande de retrait pour le moment.';
+        list.appendChild(empty);
+        return;
+      }
+
+      requests.forEach(req => {
+        const card = document.createElement('div');
+        card.className = 'bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-3 text-xs';
+        const head = document.createElement('div');
+        head.className = 'flex items-start justify-between gap-3';
+        const titleWrap = document.createElement('div');
+        const title = document.createElement('strong');
+        title.className = 'block text-rose-200 text-sm';
+        title.textContent = req.profileName || 'Profil sans nom';
+        const meta = document.createElement('p');
+        meta.className = 'text-slate-500 mt-1';
+        meta.textContent = `${req.profileRole || 'Rôle inconnu'}${req.profileClass ? ` · Classe ${req.profileClass}` : ''} · Demande ${String(req.requesterRole || 'VIP').toUpperCase()}`;
+        titleWrap.append(title, meta);
+        const state = document.createElement('span');
+        const currentStatus = req.status || 'pending';
+        const stateStyles = {
+          pending: 'bg-amber-500/15 text-amber-200',
+          approved: 'bg-emerald-500/15 text-emerald-200',
+          rejected: 'bg-slate-700 text-slate-300'
+        };
+        state.className = `px-2 py-1 rounded-lg text-[10px] whitespace-nowrap ${stateStyles[currentStatus] || stateStyles.pending}`;
+        state.textContent = currentStatus === 'approved' ? 'Approuvée' : currentStatus === 'rejected' ? 'Refusée' : 'En attente';
+        head.append(titleWrap, state);
+        const reason = document.createElement('p');
+        reason.className = 'text-slate-300 bg-slate-950 rounded-lg p-3 whitespace-pre-wrap break-words';
+        reason.textContent = req.reason || 'Aucune explication fournie.';
+        card.append(head, reason);
+        const date = document.createElement('p');
+        date.className = 'text-[10px] text-slate-500';
+        let dateValue = '';
+        try {
+          dateValue = req.createdAt && typeof req.createdAt.toDate === 'function'
+            ? req.createdAt.toDate().toLocaleString('fr-FR')
+            : req.createdAt ? new Date(req.createdAt).toLocaleString('fr-FR') : 'Date en cours de synchronisation';
+        } catch (_) { dateValue = 'Date inconnue'; }
+        date.textContent = dateValue;
+        card.appendChild(date);
+
+        if (currentStatus === 'pending') {
+          const actions = document.createElement('div');
+          actions.className = 'flex flex-wrap justify-end gap-2';
+          const approve = document.createElement('button');
+          approve.type = 'button';
+          approve.className = 'px-3 py-2 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg font-semibold';
+          approve.textContent = 'Approuver et masquer';
+          approve.addEventListener('click', () => traiterDemandeRetrait(req.id, 'approved'));
+          const reject = document.createElement('button');
+          reject.type = 'button';
+          reject.className = 'px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg font-semibold';
+          reject.textContent = 'Refuser';
+          reject.addEventListener('click', () => traiterDemandeRetrait(req.id, 'rejected'));
+          actions.append(approve, reject);
+          card.appendChild(actions);
+        }
+        list.appendChild(card);
+      });
+    }
+
+    async function traiterDemandeRetrait(requestId, decision) {
+      const request = adminRemovalRequestCache.find(req => req.id === requestId);
+      if (!request || (decision !== 'approved' && decision !== 'rejected')) return;
+      if (cloudEstConfigure() && !utilisateurEstAdminCloud()) {
+        alert('Connecte le compte administrateur Firebase avant de traiter une demande.');
+        return;
+      }
+      const approved = decision === 'approved';
+      const confirmation = approved
+        ? `Masquer « ${request.profileName || 'ce profil'} » pour tous les visiteurs de l’annuaire ? Le fichier data.json ne sera pas effacé.`
+        : `Refuser la demande concernant « ${request.profileName || 'ce profil'} » ?`;
+      if (!confirm(confirmation)) return;
+
+      const oldHiddenProfiles = { ...hiddenProfiles };
+      try {
+        if (approved) {
+          hiddenProfiles[request.profileKey] = 'all';
+          if (cloudEstConfigure()) {
+            const result = await enregistrerVisibiliteCloud();
+            if (!result.ok) {
+              hiddenProfiles = oldHiddenProfiles;
+              afficherEtatCloud(result.message, true);
+              alert(`Le profil n’a pas été masqué : ${result.message}`);
+              return;
+            }
+          }
+          if (!enregistrerJSONStockage('hiddenProfiles', hiddenProfiles)) {
+            hiddenProfiles = oldHiddenProfiles;
+            alert('Impossible d’enregistrer le masquage dans le navigateur.');
+            return;
+          }
+        }
+
+        if (request.source === 'cloud' && cloudEstConfigure()) {
+          await firebaseDb.collection('removal_requests').doc(requestId).update({
+            status: decision,
+            reviewedAt: window.firebase.firestore.FieldValue.serverTimestamp()
+          });
+        } else {
+          const index = removalRequestsLocal.findIndex(req => req.id === requestId);
+          if (index >= 0) {
+            removalRequestsLocal[index].status = decision;
+            removalRequestsLocal[index].reviewedAt = new Date().toISOString();
+            if (!enregistrerJSONStockage('removalRequests', removalRequestsLocal)) throw new Error('Échec de sauvegarde locale.');
+          }
+        }
+        renderCards();
+        renderAdminVisibilityList();
+        await renderAdminRemovalRequests();
+        alert(approved ? 'Demande approuvée : le profil est maintenant masqué dans l’annuaire.' : 'Demande refusée.');
+      } catch (erreur) {
+        afficherEtatCloud(`Impossible de traiter la demande : ${erreur.message || erreur}`, true);
+        alert(`Impossible de traiter la demande : ${erreur.message || erreur}. Vérifie les règles Firestore.`);
+      }
+    }
+
+    function afficherEtatCloud(message, erreur = false) {
+      const statut = document.getElementById('cloud-save-status');
+      if (!statut) return;
+      statut.textContent = message;
+      statut.className = erreur ? 'text-xs text-rose-400 mt-2' : 'text-xs text-sky-300 mt-2';
+    }
+
+    function cloudEstConfigure() {
+      return Boolean(firebaseDb && firebaseAuth);
+    }
+
+    function emailAdminSaisi() {
+      const champ = document.getElementById('cloud-admin-email');
+      const saisi = (champ?.value || '').trim();
+      if (saisi) return saisi.toLowerCase();
+      try { return (localStorage.getItem('firebaseAdminEmail') || '').trim().toLowerCase(); }
+      catch (_) { return ''; }
+    }
+
+    function utilisateurEstAdminCloud() {
+      const user = firebaseAuth?.currentUser;
+      const emailAttendu = emailAdminSaisi();
+      // Cette vérification ne remplace pas les règles Firestore : le serveur refuse les actions non autorisées.
+      return Boolean(user && user.email && emailAttendu && user.email.toLowerCase() === emailAttendu);
+    }
+
+    async function enregistrerVisibiliteCloud() {
+      if (!cloudEstConfigure()) return { ok: false, message: 'Firebase n’est pas configuré dans le fichier HTML.' };
+      if (!utilisateurEstAdminCloud()) {
+        return { ok: false, message: 'Connecte-toi avec le compte administrateur autorisé dans les règles Firestore.' };
+      }
+      try {
+        await firebaseDb.collection('app_settings').doc('hiddenProfiles').set({
+          value: hiddenProfiles,
+          updatedAt: window.firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+        return { ok: true, message: '✓ Réglages enregistrés dans Firebase Firestore.' };
+      } catch (erreur) {
+        return { ok: false, message: `Firebase a refusé l’enregistrement : ${erreur.message || erreur}` };
+      }
+    }
+
+    async function chargerVisibiliteCloud(options = {}) {
+      if (!cloudEstConfigure()) {
+        afficherEtatCloud('Firebase non configuré : remplace les valeurs FIREBASE_CONFIG dans ce fichier et vérifie que les trois scripts Firebase chargent.');
+        return false;
+      }
+
+      afficherEtatCloud('Chargement des réglages depuis Firebase…');
+      try {
+        const doc = await firebaseDb.collection('app_settings').doc('hiddenProfiles').get();
+        if (doc.exists) {
+          const data = doc.data() || {};
+          if (data.value && typeof data.value === 'object' && !Array.isArray(data.value)) {
+            hiddenProfiles = data.value;
+            enregistrerJSONStockage('hiddenProfiles', hiddenProfiles);
+            renderCards();
+            if (!document.getElementById('admin-modal').classList.contains('hidden')) renderAdminVisibilityList();
+            const date = data.updatedAt && typeof data.updatedAt.toDate === 'function'
+              ? data.updatedAt.toDate().toLocaleString('fr-FR') : '';
+            afficherEtatCloud(`✓ Réglages partagés chargés${date ? ` (mis à jour le ${date})` : ''}.`);
+            afficherEtatVisibilite('✓ Visibilité synchronisée avec Firebase.');
+            return true;
+          }
+          afficherEtatCloud('Le document Firebase existe, mais son format est invalide.', true);
+          return false;
+        }
+
+        // Initialise le document uniquement si l’administrateur est connecté.
+        if (options.apresConnexion && utilisateurEstAdminCloud()) {
+          const ancienEtat = { ...hiddenProfiles };
+          const aImporter = Object.keys(hiddenProfiles || {}).length > 0 &&
+            confirm('Aucun réglage partagé n’existe encore. Importer dans Firebase les réglages locaux de ce navigateur ?');
+          if (!aImporter) hiddenProfiles = {};
+          const resultat = await enregistrerVisibiliteCloud();
+          if (!resultat.ok) {
+            hiddenProfiles = ancienEtat;
+            afficherEtatCloud(resultat.message, true);
+            return false;
+          }
+          enregistrerJSONStockage('hiddenProfiles', hiddenProfiles);
+          renderCards();
+          renderAdminVisibilityList();
+          afficherEtatCloud(aImporter ? '✓ Réglages locaux importés dans Firebase et partagés.' : '✓ Document Firebase initialisé. Les prochains changements seront partagés.');
+          return true;
+        }
+
+        afficherEtatCloud('Firebase est joignable, mais aucun réglage partagé n’existe encore. Connecte le compte administrateur pour initialiser la base.');
+        return true;
+      } catch (erreur) {
+        const message = erreur?.code === 'permission-denied'
+          ? 'Lecture refusée par Firestore : vérifie les règles de firestore.rules.'
+          : `Erreur Firebase : ${erreur.message || erreur}`;
+        afficherEtatCloud(message, true);
+        return false;
+      }
+    }
+
+    async function connecterAdminCloud() {
+      if (!cloudEstConfigure()) {
+        afficherEtatCloud('Configure d’abord FIREBASE_CONFIG dans le fichier HTML.', true);
+        alert('Firebase n’est pas encore configuré. Suis le fichier LISEZ-MOI_Firebase.txt du pack.');
+        return;
+      }
+      const email = document.getElementById('cloud-admin-email').value.trim();
+      const password = document.getElementById('cloud-admin-password').value;
+      if (!email || !password) {
+        afficherEtatCloud('Saisis l’e-mail et le mot de passe du compte administrateur Firebase.', true);
+        return;
+      }
+      afficherEtatCloud('Connexion du compte Firebase…');
+      try {
+        await firebaseAuth.signInWithEmailAndPassword(email, password);
+        try { localStorage.setItem('firebaseAdminEmail', email); } catch (_) {}
+        document.getElementById('cloud-admin-password').value = '';
+        await chargerVisibiliteCloud({ apresConnexion: true });
+        await chargerCodesFirebase({ initialiserSiVide: true });
+        await renderAdminPurchaseRequests();
+        await renderAdminRemovalRequests();
+      } catch (erreur) {
+        document.getElementById('cloud-admin-password').value = '';
+        const message = ({
+          'auth/invalid-credential': 'E-mail ou mot de passe incorrect.',
+          'auth/user-not-found': 'Aucun compte Firebase ne correspond à cet e-mail.',
+          'auth/wrong-password': 'Mot de passe incorrect.',
+          'auth/operation-not-allowed': 'Active la méthode de connexion E-mail/Mot de passe dans Firebase Authentication.',
+          'auth/unauthorized-domain': 'Ajoute le domaine du site dans Firebase Authentication > Settings > Authorized domains.'
+        })[erreur.code] || `Connexion refusée : ${erreur.message || erreur}`;
+        afficherEtatCloud(message, true);
+      }
+    }
+
+    async function deconnecterAdminCloud() {
+      if (!cloudEstConfigure()) {
+        afficherEtatCloud('Firebase n’est pas configuré.');
+        return;
+      }
+      try {
+        await firebaseAuth.signOut();
+        afficherEtatCloud('Compte Firebase déconnecté. Les visiteurs continuent à lire les réglages partagés.');
+        await renderAdminRemovalRequests();
+      } catch (erreur) {
+        afficherEtatCloud(`Déconnexion impossible : ${erreur.message || erreur}`, true);
+      }
+    }
+
+    function renderAdminVisibilityList() {
+      const searchInput = document.getElementById('admin-search-profile');
+      const searchAdmin = (searchInput?.value || '').toLocaleLowerCase('fr-FR').trim();
+      const visDiv = document.getElementById('admin-visibility-list');
+      const filteredProfiles = rawData.filter(item =>
+        String(item.displayName || '').toLocaleLowerCase('fr-FR').includes(searchAdmin)
+      );
+
+      visDiv.innerHTML = '';
+      if (filteredProfiles.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'text-xs text-slate-500 italic p-3';
+        empty.textContent = rawData.length ? 'Aucun profil correspondant.' : 'Les profils seront affichés après le chargement de data.json.';
+        visDiv.appendChild(empty);
+        return;
+      }
+
+      filteredProfiles.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'flex flex-col justify-between bg-slate-900 p-3 rounded-xl border border-slate-800 text-xs gap-2';
+
+        const label = document.createElement('span');
+        label.className = 'text-slate-200 font-medium truncate';
+        label.textContent = `${item.displayName || 'Profil sans nom'} (${item.role || 'Rôle inconnu'})`;
+
+        const select = document.createElement('select');
+        select.className = 'bg-slate-800 text-slate-300 rounded px-2 py-1.5 text-[11px] outline-none border border-slate-700';
+        select.setAttribute('aria-label', `Visibilité de ${item.displayName || 'ce profil'}`);
+        [
+          ['none', 'Visible en entier pour tous'],
+          ['normal', 'Verrou VIP : aperçu en mode Normal'],
+          ['vip', 'Verrou VIP Extra : aperçu en Normal et VIP'],
+          ['extra', 'Verrou Extra : aperçu sauf pour Admin Extra'],
+          ['all', 'Retiré de l’annuaire (masqué pour tous)']
+        ].forEach(([value, text]) => {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = text;
+          select.appendChild(option);
+        });
+        select.value = getProfileVisibility(item);
+        select.addEventListener('change', () => changerVisibiliteProfil(item, select.value));
+
+        card.append(label, select);
+        visDiv.appendChild(card);
+      });
+    }
+
+    async function changerVisibiliteProfil(item, level) {
+      const key = getProfileKey(item);
+      const ancienneValeur = JSON.stringify(hiddenProfiles);
+
+      if (cloudEstConfigure() && !utilisateurEstAdminCloud()) {
+        renderAdminVisibilityList();
+        afficherEtatVisibilite('Connecte le compte administrateur Firebase avant de modifier la visibilité.', true);
+        afficherEtatCloud('Connexion requise : seuls les changements autorisés par les règles Firestore peuvent être enregistrés.', true);
+        alert('Connecte d’abord le compte administrateur Firebase dans la zone « Sauvegarde cloud gratuite ».');
+        return;
+      }
+
+      if (level === 'none') delete hiddenProfiles[key];
+      else hiddenProfiles[key] = level;
+
+      // Nettoie l’ancienne clé de compatibilité, indexée seulement par nom.
+      if (item.displayName && Object.prototype.hasOwnProperty.call(hiddenProfiles, item.displayName)) {
+        delete hiddenProfiles[item.displayName];
+      }
+
+      const sauvegardeOK = enregistrerJSONStockage('hiddenProfiles', hiddenProfiles);
+      if (!sauvegardeOK) {
+        try { hiddenProfiles = JSON.parse(ancienneValeur); } catch (_) { hiddenProfiles = {}; }
+        renderAdminVisibilityList();
+        afficherEtatVisibilite('Échec de sauvegarde locale : le navigateur bloque peut-être le stockage.', true);
+        alert('Le réglage n’a pas pu être enregistré dans ce navigateur.');
+        return;
+      }
+
+      if (cloudEstConfigure()) {
+        const resultat = await enregistrerVisibiliteCloud();
+        if (!resultat.ok) {
+          try { hiddenProfiles = JSON.parse(ancienneValeur); } catch (_) { hiddenProfiles = {}; }
+          enregistrerJSONStockage('hiddenProfiles', hiddenProfiles);
+          renderCards();
+          renderAdminVisibilityList();
+          afficherEtatVisibilite('Échec de la synchronisation Firebase. Le changement a été annulé.', true);
+          afficherEtatCloud(resultat.message, true);
+          alert(`La modification n’a pas été partagée. ${resultat.message}`);
+          return;
+        }
+        afficherEtatCloud(resultat.message);
+        afficherEtatVisibilite('✓ Enregistré dans Firebase : les autres appareils récupéreront ce réglage.');
+      } else {
+        afficherEtatVisibilite('✓ Réglage enregistré localement uniquement. Configure Firebase pour le partager entre appareils.');
+      }
+      renderCards();
+      renderAdminVisibilityList();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadData();
+
+      const savedCloudEmail = (() => { try { return localStorage.getItem('firebaseAdminEmail') || ''; } catch (_) { return ''; } })();
+      const cloudEmailInput = document.getElementById('cloud-admin-email');
+      if (cloudEmailInput && savedCloudEmail && !cloudEmailInput.value) cloudEmailInput.value = savedCloudEmail;
+
+      const searchInput = document.getElementById('search-input');
+      const clearSearch = document.getElementById('clear-search');
+
+      actualiserControleVIP();
+      document.body.classList.remove('compact-mode');
+      document.body.dataset.vipTheme = 'blue';
+
+      searchInput.addEventListener('input', () => {
+        clearSearch.classList.toggle('hidden', searchInput.value.length === 0);
+        currentPage = 1;
+        renderCards();
+      });
+
+      clearSearch.addEventListener('click', () => {
+        searchInput.value = '';
+        clearSearch.classList.add('hidden');
+        currentPage = 1;
+        renderCards();
+      });
+
+      document.getElementById('filter-role').addEventListener('change', () => { currentPage = 1; renderCards(); });
+      document.getElementById('filter-class').addEventListener('change', () => { currentPage = 1; renderCards(); });
+      document.getElementById('sort-order').addEventListener('change', () => { currentPage = 1; renderCards(); });
+      document.getElementById('admin-search-profile').addEventListener('input', renderAdminVisibilityList);
+
+      const dropZone = document.getElementById('drop-zone');
+      const fileInput = document.getElementById('file-input');
+      dropZone.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            try {
+              rawData = JSON.parse(event.target.result);
+              dropZone.classList.add('hidden');
+              initApp();
+              chargerVisibiliteCloud();
+            } catch (err) {
+              alert("Erreur de format JSON.");
+            }
+          };
+          reader.readAsText(file);
+        }
+      });
+    });
+  </script>
+</body>
+</html>
