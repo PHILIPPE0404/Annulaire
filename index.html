@@ -148,7 +148,20 @@
 </head>
 <body class="min-h-screen selection:bg-brand-500 selection:text-white pb-16">
 
-  <div class="app-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+  <div id="network-status-banner" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[250] w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-rose-400/40 bg-slate-950/95 p-4 shadow-2xl">
+    <div class="flex items-start gap-3">
+      <div class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/15 text-rose-300"><i class="fa-solid fa-wifi"></i></div>
+      <div class="min-w-0">
+        <p class="text-sm font-extrabold text-white">Aucune connexion Internet</p>
+        <p id="network-status-message" class="mt-1 text-xs leading-relaxed text-slate-300">Les données ne peuvent pas être actualisées. Vérifie ta connexion.</p>
+        <div class="mt-2 rounded-xl border border-violet-400/30 bg-violet-500/10 px-3 py-2">
+          <p class="text-[11px] font-bold text-violet-200">Information VIP Extra</p>
+          <p class="mt-1 text-[11px] text-slate-300">VIP Extra ne désactive pas la nécessité d'une connexion Internet pour récupérer les dernières données.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+<div class="app-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
 
     <!-- Top Bar Navigation -->
     <div class="flex justify-between items-center mb-6 p-4 rounded-2xl glass-panel shadow-lg">
@@ -1229,6 +1242,7 @@
       try { localStorage.setItem('userRole', role); } catch (_) {}
       closeVipModal();
       updateInterfaceRole();
+      if (role === 'vip') actualiserDonneesVip();
       ajouterActivite('Grade activé', `Mode ${roleLabel(role)} activé sur cet appareil.`);
       alert(`Accès activé : ${roleLabel(role)}. Sur un autre appareil, saisis de nouveau le code.`);
     }
@@ -1341,6 +1355,56 @@
       document.querySelectorAll('.app-shell, #vip-modal, #purchase-request-modal, #removal-request-modal, #parent-profile-modal, #admin-modal').forEach(el => el.classList.add('hidden'));
     }
 
+    let arreterEcouteBannissement = null;
+    let timerExpirationBan = null;
+    let timerActualisationVip = null;
+
+    function afficherEtatReseau(horsLigne, message = '') {
+      const banner = document.getElementById('network-status-banner');
+      const detail = document.getElementById('network-status-message');
+      if (!banner) return;
+      banner.classList.toggle('hidden', !horsLigne);
+      if (detail && message) detail.textContent = message;
+    }
+
+    function verifierEtatReseau() {
+      afficherEtatReseau(!navigator.onLine, navigator.onLine
+        ? ''
+        : 'Impossible de contacter le serveur. Les données en ligne ne sont pas à jour.');
+    }
+
+    function traiterDocumentBannissement(uid, ban) {
+      // VIP Extra et Admin Extra ne sont pas concernés par cette règle de bannissement.
+      if (userRole === 'vipExtra' || userRole === 'extra') return;
+      if (timerExpirationBan) {
+        clearTimeout(timerExpirationBan);
+        timerExpirationBan = null;
+      }
+
+      if (!ban || ban.active !== true) return;
+
+      const expiry = ban.expiresAt;
+      const expiryDate = expiry && typeof expiry.toDate === 'function'
+        ? expiry.toDate()
+        : (expiry ? new Date(expiry) : null);
+
+      if (expiryDate && expiryDate.getTime() <= Date.now()) return;
+
+      afficherEcranBan(uid, ban);
+
+      if (expiryDate) {
+        const delay = Math.max(0, expiryDate.getTime() - Date.now());
+        timerExpirationBan = setTimeout(() => {
+          const screen = document.getElementById('ban-screen');
+          if (screen) {
+            screen.classList.add('hidden');
+            screen.classList.remove('flex');
+          }
+          window.location.reload();
+        }, Math.min(delay + 500, 2147483000));
+      }
+    }
+
     async function initialiserSuiviAcces() {
       if (!cloudEstConfigure()) {
         console.warn('Suivi des connexions désactivé : Firebase indisponible.');
@@ -1349,20 +1413,20 @@
       try {
         if (!firebaseAuth.currentUser) await firebaseAuth.signInAnonymously();
         const user = firebaseAuth.currentUser;
-        if (!user || user.isAnonymous !== true) return; // Ne pas enregistrer un compte admin comme visiteur.
+        if (!user || user.isAnonymous !== true) return;
         const uid = user.uid;
         const banRef = firebaseDb.collection('user_bans').doc(uid);
-        const banSnap = await banRef.get();
-        if (banSnap.exists) {
-          const ban = banSnap.data() || {};
-          const expiryDate = ban.expiresAt && typeof ban.expiresAt.toDate === 'function' ? ban.expiresAt.toDate() : (ban.expiresAt ? new Date(ban.expiresAt) : null);
-          const expired = expiryDate && expiryDate.getTime() <= Date.now();
-          if (ban.active === true && !expired) {
-            afficherEcranBan(uid, ban);
-            return;
-          }
-          if (ban.active === true && expired) await banRef.set({ active: false, expiredAt: window.firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
-        }
+
+        // Écoute en temps réel : un bannissement appliqué depuis le panel apparaît
+        // immédiatement, sans que le visiteur ait besoin de recharger la page.
+        if (arreterEcouteBannissement) arreterEcouteBannissement();
+        arreterEcouteBannissement = banRef.onSnapshot(snapshot => {
+          traiterDocumentBannissement(uid, snapshot.exists ? (snapshot.data() || {}) : null);
+        }, erreur => {
+          console.warn('Écoute du bannissement impossible :', erreur);
+          if (!navigator.onLine) verifierEtatReseau();
+        });
+
         const logRef = firebaseDb.collection('access_logs').doc(uid);
         await logRef.set({
           uid,
@@ -1373,8 +1437,49 @@
         }, { merge: true });
       } catch (erreur) {
         console.warn('Suivi de connexion non disponible :', erreur);
+        verifierEtatReseau();
       }
     }
+
+    async function actualiserDonneesVip() {
+      // Actualisation automatique uniquement pour le grade VIP standard.
+      if (userRole !== 'vip' || !navigator.onLine) return false;
+      try {
+        const response = await fetch(`./data.json?refresh=${Date.now()}`, {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' }
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const nouvellesDonnees = await response.json();
+        if (!Array.isArray(nouvellesDonnees)) throw new Error('Format data.json invalide');
+        rawData = nouvellesDonnees;
+        initApp();
+        afficherEtatReseau(false);
+        return true;
+      } catch (erreur) {
+        console.warn('Actualisation des données VIP impossible :', erreur);
+        afficherEtatReseau(true, 'Connexion indisponible : les données VIP n’ont pas pu être actualisées.');
+        return false;
+      }
+    }
+
+    function demarrerActualisationVip() {
+      if (timerActualisationVip) clearInterval(timerActualisationVip);
+      // Vérification périodique du rôle : si le visiteur passe VIP après avoir entré un code,
+      // la prochaine actualisation utilisera automatiquement data.json.
+      timerActualisationVip = setInterval(() => {
+        if (userRole === 'vip') actualiserDonneesVip();
+      }, 60000);
+      window.addEventListener('focus', () => {
+        if (userRole === 'vip') actualiserDonneesVip();
+      });
+    }
+
+    window.addEventListener('online', () => {
+      afficherEtatReseau(false);
+      if (userRole === 'vip') actualiserDonneesVip();
+    });
+    window.addEventListener('offline', verifierEtatReseau);
 
     async function chargerAdminModeration() {
       const list = document.getElementById('moderation-connections-list');
@@ -2095,10 +2200,11 @@
       renderAdminVisibilityList();
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-      // Initialise la session anonyme et enregistre la connexion du visiteur.
-      // Si un compte administrateur est déjà connecté, la fonction ne l'enregistre pas comme visiteur.
-      initialiserSuiviAcces();
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Initialise la session anonyme et active l'écoute des bannissements en temps réel.
+      await initialiserSuiviAcces();
+      verifierEtatReseau();
+      demarrerActualisationVip();
       loadData();
 
       const savedCloudEmail = (() => { try { return localStorage.getItem('firebaseAdminEmail') || ''; } catch (_) { return ''; } })();
