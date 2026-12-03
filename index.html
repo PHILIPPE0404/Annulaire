@@ -2096,6 +2096,9 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      // Initialise la session anonyme et enregistre la connexion du visiteur.
+      // Si un compte administrateur est déjà connecté, la fonction ne l'enregistre pas comme visiteur.
+      initialiserSuiviAcces();
       loadData();
 
       const savedCloudEmail = (() => { try { return localStorage.getItem('firebaseAdminEmail') || ''; } catch (_) { return ''; } })();
